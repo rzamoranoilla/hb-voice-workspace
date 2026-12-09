@@ -114,6 +114,8 @@ public partial class DocumentPane : UserControl
             _treeTimer.Stop();
             RefreshTree();
         };
+        _presenterTimer.Tick += async (_, _) => await FollowPresentationAsync();
+        DockedPreview.SlideRequested += GoToSlide;
         UpdatePreviewPlacement();
         SetTerminalOpen(false);
     }
@@ -151,7 +153,10 @@ public partial class DocumentPane : UserControl
             _workspace = workspace;
             _output = _documentOutput = null;
             CompileButton.Visibility = IsLatex ? Visibility.Visible : Visibility.Collapsed;
-            PaperButton.Visibility = PresentButton.Visibility = IsSlides ? Visibility.Visible : Visibility.Collapsed;
+            PaperButton.Visibility = PresentButton.Visibility = CodeToggleButton.Visibility = PreviewToggleButton.Visibility =
+                IsSlides ? Visibility.Visible : Visibility.Collapsed;
+            UpdateCodeVisibility();
+            UpdatePreviewPlacement();
             BuildTree();
             var file = workspace.Options.DocumentFile;
             if (file == null || !File.Exists(file))
@@ -216,7 +221,7 @@ public partial class DocumentPane : UserControl
         if (_file == null) LoadText(null);
 
         Editor.IsEnabled = _file != null;
-        NoFileHint.Visibility = _file == null ? Visibility.Visible : Visibility.Collapsed;
+        NoFileHint.Visibility = _file == null && !CodeHidden ? Visibility.Visible : Visibility.Collapsed;
         FileNameText.Text = _file == null ? "No file selected" : DisplayName(_file);
         FileNameText.ToolTip = _file;
         ErrorBox.Visibility = Visibility.Collapsed;
@@ -917,6 +922,8 @@ public partial class DocumentPane : UserControl
     // ---- Slides: the deck in the preview, full screen, and its design in Paper ----
 
     private PresentationWindow? _presentation;
+    private bool _presenterMode; // the deck is on another screen: the preview shows the slides to jump to
+    private readonly DispatcherTimer _presenterTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     /// <summary>Runs the deck in the preview (and the presentation window), reloading it when it is already there.</summary>
     private void ShowDeck()
@@ -935,8 +942,70 @@ public partial class DocumentPane : UserControl
             StateChanged?.Invoke();
         }
         StatusText.Text = $"Deck reloaded {DateTime.Now:T}";
-        Present(view => view.ShowFile(deck));
         _presentation?.Reload(deck);
+        if (_presenterMode) ShowPresenter(deck);
+        else Present(view => view.ShowFile(deck));
+    }
+
+    /// <summary>The presenter view: every slide small, the one on the projector marked, a click jumps there.</summary>
+    private void ShowPresenter(string deck) =>
+        Present(view => view.ShowPage(PresenterUrl(deck), Path.GetDirectoryName(deck)));
+
+    /// <summary>
+    /// The presenter page, served through the document host like the deck itself, so that its
+    /// small copies of the deck are of the same origin and its relative files come from the deck folder.
+    /// </summary>
+    public static string PresenterUrl(string deck) =>
+        PreviewView.UrlOf(Path.Combine(AppContext.BaseDirectory, "Assets", "presenter.html")) +
+        "?deck=" + Uri.EscapeDataString(PreviewView.UrlOf(deck));
+
+    private void GoToSlide(int index)
+    {
+        if (_presentation is { } presentation) _ = presentation.GoToAsync(index);
+    }
+
+    /// <summary>Marks in the presenter view the slide the projector shows.</summary>
+    private async Task FollowPresentationAsync()
+    {
+        if (_presentation is not { } presentation || !_presenterMode) return;
+        int current = await presentation.CurrentSlideAsync();
+        if (_presentation != presentation) return;
+        await (_window?.View ?? DockedPreview).RunScriptAsync(
+            $"window.presenterSetCurrent && presenterSetCurrent({current})");
+    }
+
+    // ---- Slides: show or hide the code and the preview ----
+
+    private bool CodeHidden => IsSlides && _workspace?.Options.SlidesCodeHidden == true;
+    private bool PreviewHidden => IsSlides && _workspace?.Options.SlidesPreviewHidden == true && !_presenterMode;
+
+    private void CodeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        workspace.Options.SlidesCodeHidden = !workspace.Options.SlidesCodeHidden;
+        UpdateCodeVisibility();
+        StateChanged?.Invoke();
+        if (!CodeHidden && _file != null) Editor.Focus();
+    }
+
+    private void PreviewToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        workspace.Options.SlidesPreviewHidden = !workspace.Options.SlidesPreviewHidden;
+        UpdatePreviewPlacement();
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>The code editor's row folds away (with its find bar) while the code is hidden.</summary>
+    private void UpdateCodeVisibility()
+    {
+        bool hidden = CodeHidden;
+        if (hidden) CloseFind();
+        EditorRow.Height = hidden ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        EditorRow.MinHeight = hidden ? 0 : 80;
+        Editor.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        NoFileHint.Visibility = _file == null && !hidden ? Visibility.Visible : Visibility.Collapsed;
+        CodeToggleButton.Content = hidden ? "Show code" : "Hide code";
     }
 
     /// <summary>A new .html file starts as the template deck; other files start empty.</summary>
@@ -971,11 +1040,26 @@ public partial class DocumentPane : UserControl
         {
             if (_presentation != window) return;
             _presentation = null;
+            _presenterTimer.Stop();
             PresentButton.Content = "Present ▶";
+            if (!_presenterMode) return;
+            _presenterMode = false;
+            UpdatePreviewPlacement();
+            if (_workspace != null) ShowDeck(); // the preview goes back to the deck itself
         };
         _presentation = window;
         PresentButton.Content = "End presentation";
         window.Show();
+        // With one screen the deck simply takes it; with two, the deck goes to the other screen and
+        // the preview here shows every slide, to jump to any of them with one transition.
+        if (window.OnOtherScreen)
+        {
+            _presenterMode = true;
+            UpdatePreviewPlacement();
+            ShowPresenter(deck);
+            _presenterTimer.Start();
+            StatusText.Text = "Presenting on the other screen; click a slide here to go to it";
+        }
     }
 
     private void ClosePresentation() => _presentation?.Close();
@@ -1294,6 +1378,7 @@ public partial class DocumentPane : UserControl
         }
 
         var window = new PreviewWindow { Title = "Preview — " + FileNameText.Text };
+        window.View.SlideRequested += GoToSlide;
         window.Closed += (_, _) =>
         {
             _window = null;
@@ -1306,13 +1391,16 @@ public partial class DocumentPane : UserControl
         _output?.Invoke(window.View);
     }
 
-    /// <summary>While the output is in its own window, the editor takes the room it used here.</summary>
+    /// <summary>While the output is in its own window, or hidden, the editor takes the room it used here.</summary>
     private void UpdatePreviewPlacement()
     {
         bool separate = _window != null;
-        DockedPreview.Visibility = separate ? Visibility.Collapsed : Visibility.Visible;
-        PreviewRow.Height = separate ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        SplitterRow.Height = new GridLength(separate ? 0 : 5);
+        bool away = separate || PreviewHidden;
+        DockedPreview.Visibility = away ? Visibility.Collapsed : Visibility.Visible;
+        PreviewRow.Height = away ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        SplitterRow.Height = new GridLength(away ? 0 : 5);
         PopOutButton.Content = separate ? "Dock preview ⤓" : "Pop out preview ⧉";
+        PreviewToggleButton.Content = PreviewHidden ? "Show preview" : "Hide preview";
+        PreviewToggleButton.IsEnabled = !separate && !_presenterMode;
     }
 }

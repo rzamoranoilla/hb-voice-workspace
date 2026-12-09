@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Presenter</title>
+<style>
+  html, body { margin: 0; background: #161616; color: #DDDDDD; font: 12px system-ui, sans-serif; }
+  body { overflow-y: auto; overflow-x: hidden; }
+  #grid { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; }
+  .t { position: relative; width: 240px; border: 2px solid #2A2A2A; border-radius: 6px; overflow: hidden;
+       background: #000; cursor: pointer; flex-shrink: 0; transition: border-color .15s; }
+  .t:hover { border-color: #666666; }
+  .t.current { border-color: #46A758; box-shadow: 0 0 0 1px #46A758; }
+  .t .f { width: 240px; height: 135px; overflow: hidden; position: relative; }
+  .t iframe { width: 1920px; height: 1080px; border: 0; transform: scale(0.125); transform-origin: 0 0; pointer-events: none; }
+  .t .n { position: absolute; left: 6px; top: 5px; background: rgba(0,0,0,.65); color: #fff; padding: 1px 7px; border-radius: 3px;
+          font-weight: 600; max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #empty { padding: 24px; opacity: .7; }
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<script>
+(function () {
+  // The deck to show, as its preview URL, is given as ?deck=...
+  var deck = new URLSearchParams(location.search).get('deck');
+  var grid = document.getElementById('grid');
+  var thumbs = [];
+  var current = -1;
+
+  function say(text) { grid.innerHTML = '<div id="empty">' + text + '</div>'; }
+  if (!deck) { say('No deck.'); return; }
+
+  // Each slide becomes a small live copy of the deck opened on that slide (?thumb: no transition,
+  // shaders still, no controls). A click sends the slide number to the program, which moves the
+  // presentation there with one transition.
+  function build(doc) {
+    var slides = doc.querySelectorAll('.slide');
+    if (slides.length === 0) { say('The deck has no slides yet (sections with class slide).'); return; }
+    grid.innerHTML = '';
+    thumbs = [];
+    var joiner = deck.indexOf('?') >= 0 ? '&' : '?';
+    for (var i = 0; i < slides.length; i++) {
+      var name = labelOf(slides[i]);
+      var t = document.createElement('div');
+      t.className = 't';
+      t.title = 'Go to slide ' + (i + 1);
+      t.innerHTML = '<div class="f"></div><div class="n"></div>';
+      var frame = document.createElement('iframe');
+      frame.src = deck + joiner + 'thumb#' + (i + 1);
+      frame.setAttribute('tabindex', '-1');
+      t.firstChild.appendChild(frame);
+      t.lastChild.textContent = (i + 1) + (name ? ' · ' + name : '');
+      (function (index) {
+        t.addEventListener('click', function () {
+          if (window.chrome && chrome.webview) chrome.webview.postMessage({ type: 'slide', index: index });
+        });
+      })(i);
+      grid.appendChild(t);
+      thumbs.push(t);
+    }
+    if (current >= 0) window.presenterSetCurrent(current);
+  }
+
+  // The artboard name in the comment before the slide (<!-- paper: 02 Content -->), else its id.
+  function labelOf(section) {
+    var node = section.previousSibling;
+    while (node && node.nodeType === 3 && !node.nodeValue.trim()) node = node.previousSibling;
+    if (node && node.nodeType === 8) {
+      var m = /paper:\s*(.+?)\s*$/.exec(node.nodeValue);
+      if (m) return m[1];
+    }
+    return section.id || '';
+  }
+
+  window.presenterSetCurrent = function (n) {
+    current = n;
+    for (var i = 0; i < thumbs.length; i++) thumbs[i].classList.toggle('current', i === n);
+    if (thumbs[n] && thumbs[n].scrollIntoView) thumbs[n].scrollIntoView({ block: 'nearest' });
+  };
+
+  fetch(deck, { cache: 'no-store' })
+    .then(function (r) { return r.text(); })
+    .then(function (html) { build(new DOMParser().parseFromString(html, 'text/html')); })
+    .catch(function (e) { say('The deck could not be read: ' + e); });
+})();
+</script>
+</body>
+</html>

@@ -13,11 +13,11 @@ namespace HB.Documents;
 public sealed class PresentationWindow : Window
 {
     private readonly PreviewView _view = new();
-    private readonly Window? _owner;
+    private readonly (int Left, int Top, int Right, int Bottom)? _screen;
 
     public PresentationWindow(string deckPath, Window? owner)
     {
-        _owner = owner;
+        _screen = Screens.OtherThan(owner);
         Title = "Presentation";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -37,18 +37,37 @@ public sealed class PresentationWindow : Window
         _view.ShowFile(deckPath);
     }
 
+    /// <summary>True when the deck goes to a screen other than the main window's, which then shows the presenter view.</summary>
+    public bool OnOtherScreen => _screen != null;
+
     /// <summary>Shows the deck again after it changed; the deck keeps its slide through the URL.</summary>
     public void Reload(string deckPath) => _view.ShowFile(deckPath);
+
+    /// <summary>
+    /// Moves the deck to slide <paramref name="index"/> (0-based) with one transition. A deck
+    /// without the deck.js API is put on the slide through its URL and started again.
+    /// </summary>
+    public Task GoToAsync(int index) => _view.RunScriptAsync(
+        "(function(n){ if (window.deck && deck.go) { deck.go(n); return true; }" +
+        " location.replace('#' + (n + 1)); if (window.__start) __start(); return false; })(" + index + ")");
+
+    /// <summary>The slide on screen (0-based), or -1 when the deck cannot say.</summary>
+    public async Task<int> CurrentSlideAsync()
+    {
+        var result = await _view.RunScriptAsync(
+            "(function(){ if (window.deck && deck.current) return deck.current();" +
+            " var n = parseInt((location.hash || '').slice(1), 10); return isNaN(n) ? -1 : n - 1; })()");
+        return result != null && int.TryParse(result, out var n) ? n : -1;
+    }
 
     /// <summary>Starts the window on a screen the main window is not on, when the computer has one.</summary>
     private void PlaceOnScreen()
     {
-        var target = Screens.OtherThan(_owner);
-        if (target == null) return;
+        if (_screen is not { } target) return;
         // The window is put inside that screen and then maximized onto it by Windows.
         var source = PresentationSource.FromVisual(this);
         var toDips = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
-        var corner = toDips.Transform(new Point(target.Value.Left + 40, target.Value.Top + 40));
+        var corner = toDips.Transform(new Point(target.Left + 40, target.Top + 40));
         Left = corner.X;
         Top = corner.Y;
         Width = 400;

@@ -69,6 +69,10 @@ public sealed class WorkspaceOptions
     /// <summary>Slides template: the HTML file of the deck, when the folder has more than one.</summary>
     public string? SlidesDeckFile { get; set; }
 
+    /// <summary>Slides template: the code editor or the preview is hidden to give the other the whole column.</summary>
+    public bool SlidesCodeHidden { get; set; }
+    public bool SlidesPreviewHidden { get; set; }
+
     /// <summary>Names of the terminal tabs, restored when the workspace is opened again.</summary>
     public List<string> Tabs { get; set; } = new();
 

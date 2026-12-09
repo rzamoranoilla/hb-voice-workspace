@@ -48,6 +48,12 @@
                     VerticalAlignment="Center" Content="Compile" Click="Compile_Click"
                     ToolTip="Build the PDF now (it is also built automatically after each change)" />
             <!-- Slides template -->
+            <Button x:Name="PreviewToggleButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="Hide preview" Click="PreviewToggle_Click" Visibility="Collapsed"
+                    ToolTip="Show or hide the running deck under the code" />
+            <Button x:Name="CodeToggleButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="Hide code" Click="CodeToggle_Click" Visibility="Collapsed"
+                    ToolTip="Show or hide the code editor, to give the deck the whole height" />
             <Button x:Name="PresentButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
                     VerticalAlignment="Center" Content="Present ▶" Click="Present_Click" Visibility="Collapsed"
                     ToolTip="Run the deck full screen, on the second screen when there is one (Esc ends it)" />
@@ -103,7 +109,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" MinHeight="80" />
+                <RowDefinition x:Name="EditorRow" Height="*" MinHeight="80" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition x:Name="SplitterRow" Height="5" />
                 <RowDefinition x:Name="PreviewRow" Height="*" />

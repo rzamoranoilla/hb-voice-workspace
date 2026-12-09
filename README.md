@@ -181,10 +181,15 @@ shader backgrounds, and reloads it after every change, staying on the slide you 
   are kept. *Copy the import instructions* gives you the same text to paste into Claude
   yourself. *Add the deck files to this folder* puts the runtime files into a folder that lacks
   them, without touching the files that are there.
-- **Present ▶** runs the deck full screen with no window frame, on the second screen when the
-  computer has one (the projector) and on the same screen otherwise. Esc ends it. The
-  presentation reloads with the deck when a file changes, so a last-minute fix in the editor
-  shows at once.
+- **Hide code** and **Hide preview** fold the editor or the running deck away so the other one
+  gets the whole pane; the buttons turn into *Show code* and *Show preview*. The choice is kept
+  per workspace.
+- **Present ▶** runs the deck full screen with no window frame. With one screen it simply plays
+  the slides there; Esc ends it. With a second screen (the projector) the deck goes there and the
+  preview in HB turns into a presenter view: a small live copy of every slide, named after its
+  Paper artboard, with the one on the projector outlined. Click any slide to jump to it with a
+  single transition, in either direction. The presentation reloads with the deck when a file
+  changes, so a last-minute fix in the editor shows at once.
 - A deck is a plain folder: open `index.html` in any browser, or copy the folder to a USB stick,
   and it plays without the program.
 
@@ -220,6 +225,7 @@ languages).
 | Ctrl+S | editor | Save now (and compile LaTeX, or reload the deck) |
 | ←, →, Space, Home, End, F | slide deck | Previous / next slide, first, last, full screen |
 | Esc | presentation window | End the presentation |
+| click a slide | presenter view (two screens) | Jump the projector to that slide |
 | Ctrl+wheel, Ctrl+0, Ctrl+± | PDF preview | Zoom |
 | Enter, Backspace, F5, F2, Del | SFTP window | Open / copy, parent folder, refresh, rename, delete |
 | Enter / Esc | filter boxes | Open the first match / clear and close |

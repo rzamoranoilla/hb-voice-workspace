@@ -31,6 +31,8 @@
   var CW = 1920, CH = 1080;
   var stage = document.getElementById('stage');
   if (!stage) return;
+  // ?thumb: a small still copy of one slide (the presenter view of HB): shaders frozen, no controls.
+  var THUMB = /[?&]thumb(=|&|$)/.test(location.search);
   var slides = Array.prototype.slice.call(stage.querySelectorAll('.slide'));
   var hud = document.getElementById('hud');
   var i = -1;
@@ -121,7 +123,7 @@
     try {
       // preserveDrawingBuffer lets lens.js photograph the canvas for the transition.
       return new PS.ShaderMount(el, frag, u, { preserveDrawingBuffer: true },
-        num(params.speed, 1), num(params.frame, 0));
+        THUMB ? 0 : num(params.speed, 1), num(params.frame, 0));
     } catch (e) {
       console.warn('The shader could not start:', e);
       return null;
@@ -225,8 +227,15 @@
   }
   ['mousemove', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, wake, { passive: true }); });
 
-  // Expose a little API for other scripts (and for the HB preview)
+  // Expose a little API for other scripts (and for the HB presenter view)
   window.deck = { go: go, next: next, prev: prev, current: function () { return i; }, count: slides.length };
+
+  if (THUMB) {
+    if (hud) hud.style.display = 'none';
+    var hint = document.getElementById('hint');
+    if (hint) hint.style.display = 'none';
+    document.body.classList.add('thumb');
+  }
 
   window.addEventListener('resize', fit);
   window.addEventListener('hashchange', function () {

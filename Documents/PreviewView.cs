@@ -81,14 +81,33 @@ public sealed class PreviewView : ContentControl, IDisposable
     /// which are served from its folder. Showing the same page again reloads it; the page keeps
     /// its place through the URL fragment (#3 for the third slide).
     /// </summary>
-    public void ShowFile(string path)
+    public void ShowFile(string path) => ShowPage(UrlOf(path), Path.GetDirectoryName(path));
+
+    /// <summary>
+    /// Runs a page of the app or of the user by URL; relative files it asks for (through the
+    /// document host) come from <paramref name="resourceFolder"/>.
+    /// </summary>
+    public void ShowPage(string url, string? resourceFolder)
     {
         _pdf = null;
-        _documentFolder = Path.GetDirectoryName(path);
-        var url = UrlOf(path);
+        _documentFolder = resourceFolder;
         _reloadFile = url == _fileUrl;
         _fileUrl = url;
         Apply();
+    }
+
+    /// <summary>The page asked to go to a slide (the presenter view's thumbnails).</summary>
+    public event Action<int>? SlideRequested;
+
+    /// <summary>Runs JavaScript in the page; null when the browser is not up or the page refused.</summary>
+    public async Task<string?> RunScriptAsync(string script)
+    {
+        if (!_ready || _disposed || _web.CoreWebView2 is not { } core) return null;
+        try { return await core.ExecuteScriptAsync(script); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return null;
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -179,16 +198,23 @@ public sealed class PreviewView : ContentControl, IDisposable
             core.PostWebMessageAsJson(JsonSerializer.Serialize(new { html = _html }));
     }
 
-    /// <summary>The page sends the text the user selected with the mouse, to be copied.</summary>
-    private static void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    /// <summary>The page sends the text the user selected with the mouse, to be copied, or a slide to go to.</summary>
+    private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         try
         {
             using var message = JsonDocument.Parse(e.WebMessageAsJson);
-            if (message.RootElement.ValueKind == JsonValueKind.Object &&
-                message.RootElement.TryGetProperty("type", out var type) && type.GetString() == "copy" &&
-                message.RootElement.TryGetProperty("text", out var text))
-                SelectToCopy.TryCopy(text.GetString() ?? "");
+            var root = message.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type)) return;
+            switch (type.GetString())
+            {
+                case "copy" when root.TryGetProperty("text", out var text):
+                    SelectToCopy.TryCopy(text.GetString() ?? "");
+                    break;
+                case "slide" when root.TryGetProperty("index", out var index) && index.TryGetInt32(out var n):
+                    SlideRequested?.Invoke(n);
+                    break;
+            }
         }
         catch (JsonException) { }
     }
@@ -207,9 +233,10 @@ public sealed class PreviewView : ContentControl, IDisposable
         {
             // The whole file is read now: the stream is consumed after this handler returns, and a
             // file the user is replacing must not be held open meanwhile.
+            // The presenter page (on the app's host) reads the deck to list its slides: allow that origin.
             var stream = new MemoryStream(File.ReadAllBytes(path));
             e.Response = _environment.CreateWebResourceResponse(stream, 200, "OK",
-                $"Content-Type: {ContentTypeOf(path)}\nCache-Control: no-store");
+                $"Content-Type: {ContentTypeOf(path)}\nCache-Control: no-store\nAccess-Control-Allow-Origin: *");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -292,8 +319,8 @@ public sealed class PreviewView : ContentControl, IDisposable
             e.Uri.StartsWith(PdfPage, StringComparison.OrdinalIgnoreCase))
             return;
         if ((_loadingPage == Page.File || _page == Page.File) &&
-            Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && uri.Host == DocumentHost)
-            return; // the deck itself, or a move inside it (another slide)
+            Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && (uri.Host == DocumentHost || uri.Host == "hb.assets"))
+            return; // the deck or the presenter page, or a move inside it (another slide)
         e.Cancel = true;
         OpenInBrowser(e.Uri);
     }
