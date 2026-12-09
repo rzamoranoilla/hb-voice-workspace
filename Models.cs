@@ -22,6 +22,7 @@ public sealed record WorkspaceTemplate(string Id, string Name, string Descriptio
     public const string SshId = "ssh";
     public const string MarkdownId = "markdown";
     public const string LatexId = "latex";
+    public const string SlidesId = "slides";
 
     public static IReadOnlyList<WorkspaceTemplate> All { get; } =
     [
@@ -29,6 +30,8 @@ public sealed record WorkspaceTemplate(string Id, string Name, string Descriptio
         new(SshId, "SSH", "Adds a connection bar to the terminal to log in to another device over SSH."),
         new(MarkdownId, "Markdown", "A markdown editor with a file browser and a live preview, instead of terminals."),
         new(LatexId, "LaTeX", "A LaTeX editor with a file browser and the compiled PDF, instead of terminals."),
+        new(SlidesId, "Slides (Paper)", "An HTML slide deck designed in Paper, with Paper shaders: the editor, the running deck, " +
+                                        "a button to open the design in Paper and one to import its slides with Claude."),
     ];
 }
 
@@ -56,8 +59,15 @@ public sealed class WorkspaceOptions
     /// <summary>LaTeX template: the document that is compiled while a file it includes is being edited.</summary>
     public string? LatexMainFile { get; set; }
 
-    /// <summary>Markdown and LaTeX templates: a PowerShell terminal is open under the transcriber.</summary>
+    /// <summary>Document templates (Markdown, LaTeX, Slides): a PowerShell terminal is open under the transcriber.</summary>
     public bool DocumentTerminalOpen { get; set; }
+
+    /// <summary>Slides template: the Paper file (and page) the deck is designed in, from its app.paper.design link.</summary>
+    public string? PaperFileId { get; set; }
+    public string? PaperPageId { get; set; }
+
+    /// <summary>Slides template: the HTML file of the deck, when the folder has more than one.</summary>
+    public string? SlidesDeckFile { get; set; }
 
     /// <summary>Names of the terminal tabs, restored when the workspace is opened again.</summary>
     public List<string> Tabs { get; set; } = new();
@@ -150,9 +160,10 @@ public sealed class Workspace : INotifyPropertyChanged
     public WorkspaceOptions Options { get; }
     public bool IsSsh => Options.Template == WorkspaceTemplate.SshId;
     public bool IsLatex => Options.Template == WorkspaceTemplate.LatexId;
+    public bool IsSlides => Options.Template == WorkspaceTemplate.SlidesId;
 
     /// <summary>True for the templates that show the document editor instead of terminals.</summary>
-    public bool IsDocument => IsLatex || Options.Template == WorkspaceTemplate.MarkdownId;
+    public bool IsDocument => IsLatex || IsSlides || Options.Template == WorkspaceTemplate.MarkdownId;
 
     /// <summary>The markdown file that receives this workspace's transcriptions.</summary>
     public string MarkdownPath => System.IO.Path.Combine(Path, Name + ".md");

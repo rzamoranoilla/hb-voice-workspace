@@ -70,6 +70,7 @@ A workspace is a folder. Press **＋** to open one, choose a folder and a kind:
 | **SSH** | The same, plus a connection bar above the terminal to log in to another device over SSH. |
 | **Markdown** | A Markdown editor with a file browser and a live preview, instead of terminals. |
 | **LaTeX** | A LaTeX editor with a file browser and the compiled PDF, instead of terminals. |
+| **Slides (Paper)** | An HTML slide deck designed in [Paper](https://paper.design) with Paper shaders: the editor, the running deck, a button to open the design in Paper and one to import its slides with Claude. |
 
 Clicking a workspace in the list only selects it. Nothing is loaded until you press **▶ Start**
 (or the ▶ next to its name). **⏹** stops it again, closing its terminals and releasing its
@@ -151,6 +152,42 @@ without suggestions. Turn it on when you want the text checked.
 the current one in orange; Enter or F3 goes to the next, Shift+Enter or Shift+F3 to the previous,
 Esc closes the bar.
 
+### Slides (Paper)
+
+A Slides workspace is the same writing desk for an HTML presentation: the deck is designed in
+[Paper](https://paper.design), brought into the folder as HTML, and refined in the editor or by
+Claude in the terminal. The preview runs the deck itself, with its transitions and its live
+shader backgrounds, and reloads it after every change, staying on the slide you were looking at.
+
+- **New workspace.** A folder without an HTML page gets the deck files to start from: `index.html`
+  with three sample slides, `deck.js` (the slideshow engine), `lens.js` (the glass-lens
+  transition between slides), `paper-shaders.js` (the
+  [Paper shaders](https://github.com/paper-design/shaders) library, bundled), and the DM Sans
+  fonts. A folder that already has a deck, such as one made earlier with Claude, opens as it is.
+- **Slides** are `<section class="slide">` elements inside `<div id="stage">`, at 1920×1080;
+  `deck.js` scales the stage to any screen. Click, the arrow keys, PageUp/PageDown, Space, Home
+  and End move between slides, F toggles full screen, and the slide number is kept in the URL.
+- **Shader backgrounds** are elements with a `data-shader` attribute naming a shader of the
+  library (`grainGradient`, `meshGradient`, `waves`, `voronoi`, …) and `data-shader-params`
+  with the same parameters as the React components, as JSON; the top of `deck.js` shows an
+  example. Only the slide on screen runs its shaders.
+- **Paper ▾** holds everything about the design. *Link a Paper file…* takes the link of the
+  file (Share › Copy link in Paper, or the address bar). *Open the design in Paper* opens it in
+  the Paper app, or in the browser when the app is not installed. *Import the slides with
+  Claude* opens the terminal under the transcriber and starts Claude Code with the instructions
+  to read every artboard of the Paper file through Paper's MCP server and write it as a slide
+  (Claude Code must be installed and connected to Paper's MCP server, which the Paper app
+  sets up). Slides imported earlier are replaced by their new version, slides you wrote by hand
+  are kept. *Copy the import instructions* gives you the same text to paste into Claude
+  yourself. *Add the deck files to this folder* puts the runtime files into a folder that lacks
+  them, without touching the files that are there.
+- **Present ▶** runs the deck full screen with no window frame, on the second screen when the
+  computer has one (the projector) and on the same screen otherwise. Esc ends it. The
+  presentation reloads with the deck when a file changes, so a last-minute fix in the editor
+  shows at once.
+- A deck is a plain folder: open `index.html` in any browser, or copy the folder to a USB stick,
+  and it plays without the program.
+
 ### Transcriber
 
 The right column transcribes speech with [Whisper](https://github.com/ggerganov/whisper.cpp),
@@ -180,7 +217,9 @@ languages).
 | Ctrl+F | workspace list | Filter the workspaces by name |
 | Ctrl+F | file browser | Filter the files by name |
 | Ctrl+F | editor | Find in the text (Enter/F3 next, Shift+F3 previous, Esc close) |
-| Ctrl+S | editor | Save now (and compile LaTeX) |
+| Ctrl+S | editor | Save now (and compile LaTeX, or reload the deck) |
+| ←, →, Space, Home, End, F | slide deck | Previous / next slide, first, last, full screen |
+| Esc | presentation window | End the presentation |
 | Ctrl+wheel, Ctrl+0, Ctrl+± | PDF preview | Zoom |
 | Enter, Backspace, F5, F2, Del | SFTP window | Open / copy, parent folder, refresh, rename, delete |
 | Enter / Esc | filter boxes | Open the first match / clear and close |
@@ -254,10 +293,12 @@ with the tag's number.
 | `App.xaml.cs`, `SplashWindow`, `LoginWindow`, `MainWindow` | Start-up, warm-up screen, accounts, the three-column window |
 | `Models.cs`, `Accounts.cs` | Settings, workspaces, templates, local user accounts |
 | `Terminal/` | ConPTY pseudo-console and the xterm.js terminal view (WebView2) |
-| `Documents/` | Markdown/LaTeX pane, preview, LaTeX compiler, find highlighter, Grammarly-aware editor |
+| `Documents/` | Markdown/LaTeX/Slides pane, preview, LaTeX compiler, slides project and presentation window, find highlighter, Grammarly-aware editor |
 | `Speech/` | Whisper transcriber, Ogg Opus reader, Windows text-to-speech, transcript file |
 | `Sftp/` | SFTP window: session (SSH.NET), local and remote file sources, the two panes |
 | `Assets/` | xterm.js, MathJax, pdf.js and the HTML pages they run in; logo and icon |
+| `Assets/slides-template/` | The files a new slide deck starts from: `deck.js`, `lens.js`, the bundled Paper shaders, fonts, sample `index.html` |
+| `tools/build-shaders.ps1` | Rebuilds `paper-shaders.js` from the npm package (needs Node.js) |
 | `installer/HB.iss` | Inno Setup script of the installer |
 | `.github/workflows/release.yml` | Builds and publishes a release from a version tag |
 
@@ -268,7 +309,9 @@ with the tag's number.
 [NAudio](https://github.com/naudio/NAudio) and [Concentus](https://github.com/lostromb/concentus)
 (audio), [Markdig](https://github.com/xoofx/markdig) (Markdown),
 [MathJax](https://www.mathjax.org/), [xterm.js](https://xtermjs.org/),
-[pdf.js](https://mozilla.github.io/pdf.js/) and
+[pdf.js](https://mozilla.github.io/pdf.js/),
+[Paper shaders](https://github.com/paper-design/shaders) (slide backgrounds; the decks are
+designed in [Paper](https://paper.design)) and
 [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 © 2026 [Zamoilla](https://raul.zamoilla.cl)

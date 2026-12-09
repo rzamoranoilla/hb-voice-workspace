@@ -16,14 +16,18 @@ using Microsoft.Win32;
 namespace HB.Documents;
 
 /// <summary>
-/// The Markdown and LaTeX templates: a file browser that can be minimized, a text editor and the
-/// output (rendered markdown or the compiled PDF), which can also live in its own window.
-/// Edits are saved automatically and the output follows them.
+/// The Markdown, LaTeX and Slides templates: a file browser that can be minimized, a text editor
+/// and the output (rendered markdown, the compiled PDF or the running slide deck), which can also
+/// live in its own window. Edits are saved automatically and the output follows them.
 /// </summary>
 public partial class DocumentPane : UserControl
 {
     private static readonly string[] MarkdownExtensions = [".md", ".markdown", ".mdown", ".txt"];
     private static readonly string[] LatexExtensions = [".tex", ".bib", ".sty", ".cls", ".bst", ".txt"];
+    private static readonly string[] SlidesExtensions = [".html", ".htm", ".css", ".js", ".json"]; // not .md: the transcript must not reload the deck
+
+    /// <summary>What the editor is for; decided by the workspace's template.</summary>
+    private enum Mode { Markdown, Latex, Slides }
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico", ".avif"];
     private static readonly MarkdownPipeline Pipeline =
         new MarkdownPipelineBuilder().UseAdvancedExtensions().Use<DisplayMathExtension>().Build();
@@ -58,6 +62,9 @@ public partial class DocumentPane : UserControl
     /// <summary>Raised when the user asks to open or close the terminal that the main window shows under the transcriber.</summary>
     public event Action? TerminalToggleRequested;
 
+    /// <summary>Raised with a command line to run in that terminal (opening it first), e.g. Claude importing slides.</summary>
+    public event Action<string>? TerminalCommandRequested;
+
     /// <summary>Keeps the terminal button in step with whether the terminal is shown.</summary>
     public void SetTerminalOpen(bool open) =>
         TerminalButton.Content = open ? "Close PowerShell" : "PowerShell";
@@ -74,7 +81,8 @@ public partial class DocumentPane : UserControl
         if (_stopped == stopped) return;
         _stopped = stopped;
         Editor.IsReadOnly = stopped;
-        NewFileButton.IsEnabled = CompileButton.IsEnabled = PopOutButton.IsEnabled = TerminalButton.IsEnabled = !stopped;
+        NewFileButton.IsEnabled = CompileButton.IsEnabled = PopOutButton.IsEnabled = TerminalButton.IsEnabled =
+            PresentButton.IsEnabled = !stopped;
         if (stopped)
         {
             FlushSave();
@@ -87,8 +95,7 @@ public partial class DocumentPane : UserControl
         else
         {
             StatusText.Text = "";
-            if (IsLatex) Compile();
-            else RenderMarkdown();
+            RefreshOutput();
         }
     }
 
@@ -98,7 +105,7 @@ public partial class DocumentPane : UserControl
         _saveTimer.Tick += (_, _) =>
         {
             FlushSave();
-            if (IsLatex) Compile();
+            if (CurrentMode != Mode.Markdown) RefreshOutput(); // markdown is rendered as you type
         };
         _renderTimer.Tick += (_, _) => RenderMarkdown();
         _quietTimer.Tick += (_, _) => OnQuiet();
@@ -112,6 +119,27 @@ public partial class DocumentPane : UserControl
     }
 
     private bool IsLatex => _workspace?.IsLatex == true;
+    private bool IsSlides => _workspace?.IsSlides == true;
+    private Mode CurrentMode => IsSlides ? Mode.Slides : IsLatex ? Mode.Latex : Mode.Markdown;
+
+    /// <summary>The files that are edited here and whose change on disk rebuilds the output.</summary>
+    private string[] DocumentExtensions => CurrentMode switch
+    {
+        Mode.Slides => SlidesExtensions,
+        Mode.Latex => LatexExtensions,
+        _ => MarkdownExtensions,
+    };
+
+    /// <summary>Builds the output of the open document: renders the markdown, compiles the PDF or reloads the deck.</summary>
+    private void RefreshOutput()
+    {
+        switch (CurrentMode)
+        {
+            case Mode.Latex: Compile(); break;
+            case Mode.Slides: ShowDeck(); break;
+            default: RenderMarkdown(); break;
+        }
+    }
 
     /// <summary>Shows the editor for a workspace, reopening the file it had open.</summary>
     public void Show(Workspace workspace)
@@ -119,12 +147,16 @@ public partial class DocumentPane : UserControl
         if (_workspace != workspace)
         {
             FlushSave();
+            ClosePresentation();
             _workspace = workspace;
             _output = _documentOutput = null;
             CompileButton.Visibility = IsLatex ? Visibility.Visible : Visibility.Collapsed;
+            PaperButton.Visibility = PresentButton.Visibility = IsSlides ? Visibility.Visible : Visibility.Collapsed;
             BuildTree();
             var file = workspace.Options.DocumentFile;
-            OpenFile(file != null && File.Exists(file) ? file : null);
+            if (file == null || !File.Exists(file))
+                file = IsSlides ? SlidesProject.FindDeck(workspace, null) : null; // a deck opens on its page
+            OpenFile(file);
             StartWatching(workspace.Path);
         }
         UpdateBrowserVisibility();
@@ -135,6 +167,7 @@ public partial class DocumentPane : UserControl
     {
         FlushSave();
         StopWatching();
+        ClosePresentation();
         _workspace = null;
     }
 
@@ -165,8 +198,12 @@ public partial class DocumentPane : UserControl
         Editor.ScrollToEnd();
     }
 
-    /// <summary>Closes the separate preview window, if any, when the app window goes away.</summary>
-    public void ClosePreviewWindow() => _window?.Close();
+    /// <summary>Closes the separate preview and presentation windows, if any, when the app window goes away.</summary>
+    public void ClosePreviewWindow()
+    {
+        _window?.Close();
+        ClosePresentation();
+    }
 
     // ---- Files ----
 
@@ -191,8 +228,7 @@ public partial class DocumentPane : UserControl
             StateChanged?.Invoke();
         }
 
-        if (IsLatex) Compile();
-        else RenderMarkdown();
+        RefreshOutput();
     }
 
     private bool LoadText(string? path)
@@ -232,7 +268,7 @@ public partial class DocumentPane : UserControl
         StatusText.Text = "Editing…";
         _saveTimer.Stop();
         _saveTimer.Start();
-        if (!IsLatex)
+        if (CurrentMode == Mode.Markdown)
         {
             _renderTimer.Stop();
             _renderTimer.Start();
@@ -244,7 +280,7 @@ public partial class DocumentPane : UserControl
         if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
         {
             FlushSave();
-            if (IsLatex) Compile();
+            if (CurrentMode != Mode.Markdown) RefreshOutput();
             e.Handled = true;
         }
         else if (e.Key == Key.F3 && FindBox.Text.Length > 0)
@@ -451,9 +487,14 @@ public partial class DocumentPane : UserControl
         {
             Title = "New file",
             InitialDirectory = _workspace.Path,
-            Filter = IsLatex ? "LaTeX (*.tex)|*.tex|All files|*.*" : "Markdown (*.md)|*.md|All files|*.*",
-            DefaultExt = IsLatex ? ".tex" : ".md",
-            FileName = IsLatex ? "main.tex" : "notes.md",
+            Filter = CurrentMode switch
+            {
+                Mode.Latex => "LaTeX (*.tex)|*.tex|All files|*.*",
+                Mode.Slides => "Slide deck (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|All files|*.*",
+                _ => "Markdown (*.md)|*.md|All files|*.*",
+            },
+            DefaultExt = CurrentMode switch { Mode.Latex => ".tex", Mode.Slides => ".html", _ => ".md" },
+            FileName = CurrentMode switch { Mode.Latex => "main.tex", Mode.Slides => "deck.html", _ => "notes.md" },
             OverwritePrompt = false, // an existing file is opened, never emptied
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
@@ -462,7 +503,7 @@ public partial class DocumentPane : UserControl
             if (!File.Exists(dialog.FileName))
             {
                 bool isTex = Path.GetExtension(dialog.FileName).Equals(".tex", StringComparison.OrdinalIgnoreCase);
-                File.WriteAllText(dialog.FileName, isTex ? NewLatexDocument : "");
+                File.WriteAllText(dialog.FileName, isTex ? NewLatexDocument : NewDeckContent(dialog.FileName));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -479,9 +520,12 @@ public partial class DocumentPane : UserControl
         var dialog = new OpenFileDialog
         {
             Title = "Open a file",
-            Filter = IsLatex
-                ? "LaTeX files|*.tex;*.bib;*.sty;*.cls;*.bst|All files|*.*"
-                : "Markdown and text|*.md;*.markdown;*.mdown;*.txt|All files|*.*",
+            Filter = CurrentMode switch
+            {
+                Mode.Latex => "LaTeX files|*.tex;*.bib;*.sty;*.cls;*.bst|All files|*.*",
+                Mode.Slides => "Deck files|*.html;*.htm;*.css;*.js;*.json|All files|*.*",
+                _ => "Markdown and text|*.md;*.markdown;*.mdown;*.txt|All files|*.*",
+            },
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) OpenFile(dialog.FileName);
     }
@@ -617,8 +661,7 @@ public partial class DocumentPane : UserControl
 
     private FileKind KindOf(FileInfo file)
     {
-        var extensions = IsLatex ? LatexExtensions : MarkdownExtensions;
-        if (extensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Document;
+        if (DocumentExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Document;
         if (ImageExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Image;
         if (file.Extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return FileKind.Pdf;
         return FileKind.Other;
@@ -871,6 +914,190 @@ public partial class DocumentPane : UserControl
 
     private void Terminal_Click(object sender, RoutedEventArgs e) => TerminalToggleRequested?.Invoke();
 
+    // ---- Slides: the deck in the preview, full screen, and its design in Paper ----
+
+    private PresentationWindow? _presentation;
+
+    /// <summary>Runs the deck in the preview (and the presentation window), reloading it when it is already there.</summary>
+    private void ShowDeck()
+    {
+        if (_stopped || _workspace is not { } workspace) return;
+        var deck = SlidesProject.FindDeck(workspace, _file);
+        if (deck == null)
+        {
+            Present(view => view.ShowMessage(
+                "No HTML page in this folder yet. Paper ▾ › Add the deck files to this folder gives you one to start from."));
+            return;
+        }
+        if (workspace.Options.SlidesDeckFile != deck)
+        {
+            workspace.Options.SlidesDeckFile = deck;
+            StateChanged?.Invoke();
+        }
+        StatusText.Text = $"Deck reloaded {DateTime.Now:T}";
+        Present(view => view.ShowFile(deck));
+        _presentation?.Reload(deck);
+    }
+
+    /// <summary>A new .html file starts as the template deck; other files start empty.</summary>
+    private static string NewDeckContent(string path)
+    {
+        if (!SlidesProject.IsDeckFile(path)) return "";
+        var template = Path.Combine(SlidesProject.TemplateFolder, "index.html");
+        try { return File.Exists(template) ? File.ReadAllText(template) : ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
+    private void Present_Click(object sender, RoutedEventArgs e)
+    {
+        if (_presentation != null)
+        {
+            ClosePresentation();
+            return;
+        }
+        if (_stopped || _workspace is not { } workspace) return;
+        FlushSave();
+        var deck = SlidesProject.FindDeck(workspace, _file);
+        if (deck == null)
+        {
+            StatusText.Text = "There is no deck to present yet.";
+            return;
+        }
+        var window = new PresentationWindow(deck, Window.GetWindow(this));
+        window.Closed += (_, _) =>
+        {
+            if (_presentation != window) return;
+            _presentation = null;
+            PresentButton.Content = "Present ▶";
+        };
+        _presentation = window;
+        PresentButton.Content = "End presentation";
+        window.Show();
+    }
+
+    private void ClosePresentation() => _presentation?.Close();
+
+    private void Paper_Click(object sender, RoutedEventArgs e)
+    {
+        var linked = _workspace?.Options.PaperFileId != null;
+        PaperLinkItem.Header = linked ? "Link another Paper file…" : "Link a Paper file…";
+        PaperButton.ContextMenu!.PlacementTarget = PaperButton;
+        PaperButton.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        PaperButton.ContextMenu.IsOpen = true;
+    }
+
+    /// <summary>The linked Paper file, asking for its link first when there is none yet.</summary>
+    private bool EnsurePaperFile(out string fileId, out string? pageId)
+    {
+        fileId = _workspace?.Options.PaperFileId ?? "";
+        pageId = _workspace?.Options.PaperPageId;
+        if (fileId.Length > 0) return true;
+        AskPaperLink();
+        fileId = _workspace?.Options.PaperFileId ?? "";
+        pageId = _workspace?.Options.PaperPageId;
+        return fileId.Length > 0;
+    }
+
+    private void AskPaperLink()
+    {
+        if (_workspace is not { } workspace) return;
+        var current = workspace.Options.PaperFileId is { } id
+            ? SlidesProject.PaperWebUrl(id, workspace.Options.PaperPageId) : "";
+        var answer = HB.Sftp.TextPromptDialog.Ask(Window.GetWindow(this), "Link a Paper file",
+            "Paste the link of the Paper file this deck is designed in (Share › Copy link in Paper, or the " +
+            "address https://app.paper.design/file/… of the file):", current);
+        if (answer == null) return;
+        if (!SlidesProject.TryParsePaperLink(answer, out var fileId, out var pageId))
+        {
+            StatusText.Text = "That is not a Paper link: it should contain /file/ followed by the file id.";
+            return;
+        }
+        workspace.Options.PaperFileId = fileId;
+        workspace.Options.PaperPageId = pageId;
+        StateChanged?.Invoke();
+        StatusText.Text = "Paper file linked";
+    }
+
+    private void PaperLink_Click(object sender, RoutedEventArgs e) => AskPaperLink();
+
+    private void PaperOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsurePaperFile(out var fileId, out var pageId)) return;
+        if (!SlidesProject.OpenInPaper(fileId, pageId, out var usedBrowser))
+            StatusText.Text = "Paper could not be opened. Install it from https://paper.design";
+        else
+            StatusText.Text = usedBrowser ? "The design opens in the browser (the Paper app is not installed)" : "The design opens in Paper";
+    }
+
+    private string? BuildImportPrompt()
+    {
+        if (_workspace is not { } workspace) return null;
+        if (!EnsurePaperFile(out var fileId, out var pageId)) return null;
+        FlushSave();
+        var deck = SlidesProject.FindDeck(workspace, _file);
+        if (deck == null)
+        {
+            // The import needs the runtime files and a page to write the slides into.
+            try
+            {
+                deck = SlidesProject.Scaffold(workspace.Path);
+                RefreshTree();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                StatusText.Text = "The deck files could not be copied: " + ex.Message;
+                return null;
+            }
+        }
+        return SlidesProject.ImportPrompt(deck, fileId, pageId);
+    }
+
+    private void PaperImport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_stopped)
+        {
+            StatusText.Text = "Start the workspace to import the slides.";
+            return;
+        }
+        if (BuildImportPrompt() is not { } prompt) return;
+        TerminalCommandRequested?.Invoke(SlidesProject.ClaudeCommand(prompt));
+        StatusText.Text = "Claude is importing the slides in the terminal under the transcriber…";
+    }
+
+    private void PaperCopyPrompt_Click(object sender, RoutedEventArgs e)
+    {
+        if (BuildImportPrompt() is not { } prompt) return;
+        try
+        {
+            Clipboard.SetText(prompt);
+            StatusText.Text = "Import instructions copied; paste them to Claude";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            StatusText.Text = "The clipboard is busy; try again";
+        }
+    }
+
+    private void PaperNewDeck_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        try
+        {
+            var index = SlidesProject.Scaffold(workspace.Path);
+            RefreshTree();
+            StatusText.Text = "Deck files added";
+            if (_file == null || !SlidesProject.IsDeckFile(_file)) OpenFile(index);
+            else RefreshOutput();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "The deck files could not be copied: " + ex.Message;
+        }
+    }
+
     // ---- Changes made outside the editor, e.g. by Claude asked in the terminal ----
 
     private FileSystemWatcher? _watcher;
@@ -964,8 +1191,7 @@ public partial class DocumentPane : UserControl
     private bool IsPartOfDocument(string path)
     {
         var extension = Path.GetExtension(path);
-        var extensions = IsLatex ? LatexExtensions : MarkdownExtensions;
-        return extensions.Contains(extension, StringComparer.OrdinalIgnoreCase) ||
+        return DocumentExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase) ||
                ImageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -1011,9 +1237,7 @@ public partial class DocumentPane : UserControl
             HideOutsideBanner();
             rebuild = true;
         }
-        if (!rebuild) return;
-        if (IsLatex) Compile();
-        else RenderMarkdown();
+        if (rebuild) RefreshOutput();
     }
 
     /// <summary>Puts the file's new content in the editor, keeping the place the user was at.</summary>

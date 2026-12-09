@@ -123,6 +123,15 @@ public sealed class TerminalView : ContentControl, IDisposable
         _console?.Write(password + "\r");
     }
 
+    /// <summary>Types a command line into the shell and runs it. Returns false when the shell is not ready yet.</summary>
+    public bool SendCommand(string command)
+    {
+        if (_console == null) return false;
+        _console.Write(command.Replace("\r\n", " ").Replace('\n', ' ') + "\r");
+        FocusTerminal();
+        return true;
+    }
+
     public void FocusTerminal()
     {
         _web.Focus();

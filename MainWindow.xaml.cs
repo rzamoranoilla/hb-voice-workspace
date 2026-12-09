@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Threading;
+using HB.Documents;
 using HB.Sftp;
 using HB.Speech;
 using HB.Terminal;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         SshSavedBox.ItemsSource = _connections;
         DocPane.StateChanged += SaveSettings;
         DocPane.TerminalToggleRequested += ToggleSideTerminal;
+        DocPane.TerminalCommandRequested += RunInSideTerminal;
         UserText.Text = session.Name;
         Title = "HB Voice Workspace — " + session.Name;
 
@@ -114,6 +116,15 @@ public partial class MainWindow : Window
         {
             workspace = new Workspace(path, new WorkspaceOptions { Template = dialog.SelectedTemplate.Id });
             _workspaces.Add(workspace);
+            // A new slides workspace in a folder without a page gets the deck files to start from.
+            if (workspace.IsSlides && SlidesProject.NeedsScaffold(path))
+            {
+                try { SlidesProject.Scaffold(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    StatusText.Text = "The deck files could not be copied: " + ex.Message;
+                }
+            }
         }
         WorkspaceList.SelectedItem = workspace;
         SaveSettings();
@@ -485,6 +496,24 @@ public partial class MainWindow : Window
     private void SideTerminalClose_Click(object sender, RoutedEventArgs e)
     {
         if (Current?.Options.DocumentTerminalOpen == true) ToggleSideTerminal();
+    }
+
+    /// <summary>Runs a command (Claude importing slides, say) in the side terminal, opening it first if needed.</summary>
+    private async void RunInSideTerminal(string command)
+    {
+        if (Current is not { IsDocument: true } workspace || workspace.State == WorkspaceState.Stopped) return;
+        bool wasOpen = workspace.SideTerminal != null;
+        if (!workspace.Options.DocumentTerminalOpen)
+        {
+            workspace.Options.DocumentTerminalOpen = true;
+            UpdateSideTerminal();
+            SaveSettings();
+        }
+        if (workspace.SideTerminal is not { } view) return;
+        await view.Ready;
+        if (!wasOpen) await Task.Delay(600); // let the shell print its prompt before the command lands
+        if (_closing || workspace.SideTerminal != view) return;
+        if (!view.SendCommand(command)) StatusText.Text = "The terminal is not ready; try again in a moment.";
     }
 
     /// <summary>

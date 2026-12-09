@@ -21,8 +21,11 @@ public sealed class PreviewView : ContentControl, IDisposable
     private const string DocumentHost = "hb.docs";
     private const string PdfHost = "hb.preview";
 
-    /// <summary>The pages of the preview: one shows HTML, the other draws PDFs (with pdf.js).</summary>
-    private enum Page { None, Html, Pdf }
+    /// <summary>
+    /// The pages of the preview: one shows HTML, the other draws PDFs (with pdf.js); File is a page of
+    /// the user's own (a slide deck), loaded from its folder.
+    /// </summary>
+    private enum Page { None, Html, Pdf, File }
 
     /// <summary>PDFs are shown from copies kept here, so the compiler can always overwrite its output.</summary>
     public static string PdfFolder { get; } =
@@ -38,6 +41,10 @@ public sealed class PreviewView : ContentControl, IDisposable
     private string _html = "";
     private string? _documentFolder;
     private string? _pdf;
+    private string? _fileUrl;      // the user's page to show, as its preview URL
+    private string? _loadingUrl;   // the user's page being navigated to
+    private string? _shownUrl;     // the user's page that is loaded
+    private bool _reloadFile;      // the page changed on disk: load it again
 
     /// <summary>Completes once the browser engine is up and the preview page is loaded (or failed to).</summary>
     public Task Ready => _readyTask.Task;
@@ -53,6 +60,7 @@ public sealed class PreviewView : ContentControl, IDisposable
     public void ShowHtml(string html, string? documentFolder)
     {
         _pdf = null;
+        _fileUrl = null;
         _html = html;
         _documentFolder = documentFolder;
         Apply();
@@ -63,7 +71,23 @@ public sealed class PreviewView : ContentControl, IDisposable
     /// <summary>Shows a PDF that is inside <see cref="PdfFolder"/>.</summary>
     public void ShowPdf(string pdfPath)
     {
+        _fileUrl = null;
         _pdf = pdfPath;
+        Apply();
+    }
+
+    /// <summary>
+    /// Runs an HTML page of the user (a slide deck) with its scripts, styles, fonts and images,
+    /// which are served from its folder. Showing the same page again reloads it; the page keeps
+    /// its place through the URL fragment (#3 for the third slide).
+    /// </summary>
+    public void ShowFile(string path)
+    {
+        _pdf = null;
+        _documentFolder = Path.GetDirectoryName(path);
+        var url = UrlOf(path);
+        _reloadFile = url == _fileUrl;
+        _fileUrl = url;
         Apply();
     }
 
@@ -115,13 +139,34 @@ public sealed class PreviewView : ContentControl, IDisposable
         // to show something by work that was already under way, e.g. a compile that finishes.
         if (!_ready || _disposed || _web.CoreWebView2 is not { } core) return;
 
-        var wanted = _pdf != null ? Page.Pdf : Page.Html;
+        var wanted = _pdf != null ? Page.Pdf : _fileUrl != null ? Page.File : Page.Html;
+        if (wanted == Page.File)
+        {
+            if (_page != Page.File || _shownUrl != _fileUrl)
+            {
+                if (_loadingPage != Page.File || _loadingUrl != _fileUrl)
+                {
+                    _loadingPage = Page.File;
+                    _loadingUrl = _fileUrl;
+                    core.Navigate(_fileUrl!);
+                }
+                _reloadFile = false;
+            }
+            else if (_reloadFile)
+            {
+                _reloadFile = false;
+                core.Reload();
+            }
+            return;
+        }
+
         if (_page != wanted)
         {
             // The content is posted when the page has loaded.
             if (_loadingPage != wanted)
             {
                 _loadingPage = wanted;
+                _loadingUrl = null;
                 core.Navigate(wanted == Page.Pdf ? PdfPage : HtmlPage);
             }
             return;
@@ -214,6 +259,13 @@ public sealed class PreviewView : ContentControl, IDisposable
         ".ogg" or ".opus" => "audio/ogg",
         ".pdf" => "application/pdf",
         ".css" => "text/css",
+        ".js" or ".mjs" => "text/javascript; charset=utf-8",
+        ".json" => "application/json",
+        ".xml" => "application/xml",
+        ".woff2" => "font/woff2",
+        ".woff" => "font/woff",
+        ".ttf" => "font/ttf",
+        ".otf" => "font/otf",
         ".html" or ".htm" => "text/html; charset=utf-8",
         ".txt" or ".md" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
@@ -223,17 +275,25 @@ public sealed class PreviewView : ContentControl, IDisposable
     {
         if (_loadingPage == Page.None) return;
         _page = _loadingPage;
+        _shownUrl = _page == Page.File ? _loadingUrl : null;
         _loadingPage = Page.None;
+        _loadingUrl = null;
         _readyTask.TrySetResult();
         Apply();
     }
 
-    /// <summary>The preview only shows its own pages: web links open in the default browser instead.</summary>
+    /// <summary>
+    /// The preview only shows its own pages, and the user's page while that is on: web links open
+    /// in the default browser instead.
+    /// </summary>
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
         if (e.Uri.StartsWith(HtmlPage, StringComparison.OrdinalIgnoreCase) ||
             e.Uri.StartsWith(PdfPage, StringComparison.OrdinalIgnoreCase))
             return;
+        if ((_loadingPage == Page.File || _page == Page.File) &&
+            Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && uri.Host == DocumentHost)
+            return; // the deck itself, or a move inside it (another slide)
         e.Cancel = true;
         OpenInBrowser(e.Uri);
     }

@@ -47,6 +47,30 @@
             <Button x:Name="CompileButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
                     VerticalAlignment="Center" Content="Compile" Click="Compile_Click"
                     ToolTip="Build the PDF now (it is also built automatically after each change)" />
+            <!-- Slides template -->
+            <Button x:Name="PresentButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="Present ▶" Click="Present_Click" Visibility="Collapsed"
+                    ToolTip="Run the deck full screen, on the second screen when there is one (Esc ends it)" />
+            <Button x:Name="PaperButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="Paper ▾" Click="Paper_Click" Visibility="Collapsed"
+                    ToolTip="The design in Paper: open it, link it, import its slides">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Open the design in Paper" Click="PaperOpen_Click"
+                                  ToolTip="Opens the linked Paper file in the Paper app (or in the browser)" />
+                        <MenuItem x:Name="PaperLinkItem" Header="Link a Paper file…" Click="PaperLink_Click"
+                                  ToolTip="Paste the link of the Paper file this deck is designed in" />
+                        <Separator />
+                        <MenuItem Header="Import the slides with Claude" Click="PaperImport_Click"
+                                  ToolTip="Starts Claude Code in the terminal under the transcriber with the instructions to bring every artboard of the Paper file into the deck" />
+                        <MenuItem Header="Copy the import instructions" Click="PaperCopyPrompt_Click"
+                                  ToolTip="Copies the same instructions, to paste into Claude yourself" />
+                        <Separator />
+                        <MenuItem Header="Add the deck files to this folder" Click="PaperNewDeck_Click"
+                                  ToolTip="Puts deck.js, lens.js, paper-shaders.js, the fonts and a sample index.html into the folder; files already there are kept" />
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
             <ToggleButton x:Name="GrammarToggle" DockPanel.Dock="Right" Style="{StaticResource Switch}"
                           Content="Grammarly" Margin="0,0,14,0" VerticalAlignment="Center"
                           Checked="GrammarToggle_Changed" Unchecked="GrammarToggle_Changed"

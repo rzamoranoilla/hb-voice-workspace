@@ -237,7 +237,7 @@
             </Grid>
         </DockPanel>
 
-        <!-- Column 2 for Markdown and LaTeX workspaces: file browser, editor and output -->
+        <!-- Column 2 for Markdown, LaTeX and Slides workspaces: file browser, editor and output -->
         <documents:DocumentPane x:Name="DocPane" Visibility="Collapsed" />
 
         <!-- Shown while the selected workspace loads its resources -->
