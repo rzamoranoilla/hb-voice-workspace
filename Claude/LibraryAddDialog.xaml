@@ -1,0 +1,15 @@
+<Window x:Class="HB.Claude.LibraryAddDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:claude="clr-namespace:HB.Claude"
+        Title="Add from the Claude library" Width="560" Height="460" MinWidth="440" MinHeight="300"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="16">
+        <TextBlock x:Name="Intro" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10" />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="AddButton" Content="Add to the workspace" IsDefault="True" Padding="14,6" Click="Add_Click" />
+            <Button Content="Cancel" IsCancel="True" Padding="14,6" Margin="8,0,0,0" />
+        </StackPanel>
+        <claude:LibraryPicker x:Name="Picker" />
+    </DockPanel>
+</Window>

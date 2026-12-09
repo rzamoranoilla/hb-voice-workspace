@@ -1,0 +1,40 @@
+<UserControl x:Class="HB.Claude.LibraryPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <!-- Where the library is, with the buttons to open it in Explorer or choose another folder -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" Content="Change…" FontSize="11" Padding="8,2" Margin="6,0,0,0"
+                    ToolTip="Choose another folder for the library" Click="Change_Click" />
+            <Button DockPanel.Dock="Right" Content="Open folder" FontSize="11" Padding="8,2" Margin="6,0,0,0"
+                    ToolTip="Open the library in Explorer" Click="Open_Click" />
+            <TextBlock x:Name="FolderText" FontSize="11" Opacity="0.7" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="ItemList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,2">
+                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected}" VerticalAlignment="Center"
+                                      Margin="0,0,8,0" />
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Versions}" DisplayMemberPath="Label"
+                                      SelectedItem="{Binding SelectedVersion}" FontSize="11" MinWidth="150"
+                                      Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="The version to copy" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" />
+                                    <Run Text="{Binding KindText, Mode=OneWay}" Foreground="#9A9A9A" FontSize="11" />
+                                </TextBlock>
+                                <TextBlock Text="{Binding Summary, Mode=OneWay}" FontSize="11" Opacity="0.7"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl></ScrollViewer>
+            <TextBlock x:Name="EmptyHint" Margin="8" Opacity="0.6" TextWrapping="Wrap" IsHitTestVisible="False"
+                       Text="The library is empty. Save a context or a skill from a workspace with the Claude ▾ button over its terminal, or add folders to the library by hand (Open folder explains the layout)." />
+        </Grid>
+    </DockPanel>
+</UserControl>

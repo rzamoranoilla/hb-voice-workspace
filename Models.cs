@@ -73,6 +73,12 @@ public sealed class WorkspaceOptions
     public bool SlidesCodeHidden { get; set; }
     public bool SlidesPreviewHidden { get; set; }
 
+    /// <summary>
+    /// Which Claude library item each piece of the folder (CLAUDE.md, .claude/skills/NAME…) was copied
+    /// from or saved as, so that saving it again adds a version to the same item.
+    /// </summary>
+    public Dictionary<string, string> ClaudeItems { get; set; } = new();
+
     /// <summary>Names of the terminal tabs, restored when the workspace is opened again.</summary>
     public List<string> Tabs { get; set; } = new();
 
@@ -311,6 +317,9 @@ public sealed class AppSettings
     public string? Language { get; set; }
     public string Model { get; set; } = "base";
     public string? Voice { get; set; }
+
+    /// <summary>The folder of the Claude context and skills library; null for the default under Documents.</summary>
+    public string? ClaudeLibrary { get; set; }
 
     /// <summary>Size of the window when not maximized, and whether it was maximized; 0 = never saved.</summary>
     public double WindowWidth { get; set; }

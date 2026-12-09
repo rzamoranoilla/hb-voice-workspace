@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Threading;
+using HB.Claude;
 using HB.Documents;
 using HB.Sftp;
 using HB.Speech;
@@ -107,7 +108,8 @@ public partial class MainWindow : Window
 
     private void AddWorkspace_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new NewWorkspaceDialog { Owner = this };
+        var dialog = new NewWorkspaceDialog(Library) { Owner = this };
+        dialog.LibraryChanged += SetLibrary;
         if (dialog.ShowDialog() != true) return;
 
         var path = dialog.FolderPath;
@@ -126,6 +128,7 @@ public partial class MainWindow : Window
                 }
             }
         }
+        IncludeFromLibrary(workspace, dialog.ClaudeSelection.ToList());
         WorkspaceList.SelectedItem = workspace;
         SaveSettings();
     }
@@ -563,6 +566,91 @@ public partial class MainWindow : Window
         workspace.SideTerminal = null;
         SideTerminalHost.Children.Remove(view);
         view.Dispose();
+    }
+
+    // ---- Claude library: contexts and skills kept in a folder, copied into workspaces and saved back ----
+
+    private string Library => ClaudeLibrary.Resolve(_settings.ClaudeLibrary);
+
+    private void SetLibrary(string folder)
+    {
+        _settings.ClaudeLibrary = folder;
+        SaveSettings();
+    }
+
+    private void Claude_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { } workspace) return;
+        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        menu.Items.Add(new MenuItem { Header = "Add from the library…", ToolTip = $"Copy contexts and skills into {workspace.Name}" }
+            .With(_ => ClaudeAdd(workspace)));
+        menu.Items.Add(new MenuItem { Header = "Save to the library…", ToolTip = $"Save the contexts and skills of {workspace.Name} as new versions" }
+            .With(_ => ClaudeSave(workspace)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Open the library folder", ToolTip = Library }
+            .With(_ => ClaudeLibrary.OpenFolder(Library)));
+        menu.Items.Add(new MenuItem { Header = "Choose the library folder…" }
+            .With(_ => { if (ClaudeLibrary.ChooseFolder(this, Library) is { } folder) SetLibrary(folder); }));
+        menu.IsOpen = true;
+    }
+
+    private void ClaudeAdd(Workspace workspace)
+    {
+        var dialog = new LibraryAddDialog(Library, workspace) { Owner = this };
+        dialog.LibraryChanged += SetLibrary;
+        if (dialog.ShowDialog() != true) return;
+        IncludeFromLibrary(workspace, dialog.Selected.ToList());
+        SaveSettings();
+    }
+
+    /// <summary>Copies the chosen versions into the workspace folder and remembers which item each piece came from.</summary>
+    private void IncludeFromLibrary(Workspace workspace, List<LibraryVersion> versions)
+    {
+        if (versions.Count == 0) return;
+        var added = new List<string>();
+        try
+        {
+            foreach (var version in versions)
+            {
+                var pieces = ClaudeLibrary.Include(version, workspace.Path, file =>
+                    MessageBox.Show(this, $"{file} already exists in {workspace.Name} with other content.\n\nReplace it with the one from {version.Item.Name} ({version.Label})?",
+                        "Add from the Claude library", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+                foreach (var piece in pieces) workspace.Options.ClaudeItems[piece.RelativeRoot] = version.Item.Name;
+                added.Add(version.Item.Name);
+            }
+            StatusText.Text = $"Added to {workspace.Name}: {string.Join(", ", added)}.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "The library files could not be copied: " + ex.Message;
+        }
+    }
+
+    private void ClaudeSave(Workspace workspace)
+    {
+        var dialog = new LibrarySaveDialog(Library, workspace, workspace.Options.ClaudeItems) { Owner = this };
+        dialog.LibraryChanged += SetLibrary;
+        if (dialog.ShowDialog() != true) return;
+        var saved = new List<string>();
+        var unchanged = new List<string>();
+        try
+        {
+            foreach (var (piece, name) in dialog.Selected)
+            {
+                var version = ClaudeLibrary.Save(dialog.Library, name, workspace.Path, piece, out bool same);
+                var itemName = ClaudeLibrary.CleanName(name);
+                workspace.Options.ClaudeItems[piece.RelativeRoot] = itemName;
+                if (same) unchanged.Add(itemName);
+                else saved.Add($"{itemName} (v{version!.Number})");
+            }
+            StatusText.Text = (saved.Count > 0 ? $"Saved to the library: {string.Join(", ", saved)}. " : "") +
+                              (unchanged.Count > 0 ? $"Already there: {string.Join(", ", unchanged)}." : "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "The files could not be saved to the library: " + ex.Message;
+        }
+        SaveSettings();
     }
 
     // ---- SSH template ----
@@ -1081,5 +1169,14 @@ public partial class MainWindow : Window
         foreach (var tab in _workspaces.SelectMany(w => w.Tabs)) tab.View.Dispose();
         foreach (var workspace in _workspaces) workspace.SideTerminal?.Dispose();
         base.OnClosing(e);
+    }
+}
+
+internal static class MenuItemExtensions
+{
+    public static MenuItem With(this MenuItem item, Action<MenuItem> onClick)
+    {
+        item.Click += (_, _) => onClick(item);
+        return item;
     }
 }

@@ -193,6 +193,30 @@ shader backgrounds, and reloads it after every change, staying on the slide you 
 - A deck is a plain folder: open `index.html` in any browser, or copy the folder to a USB stick,
   and it plays without the program.
 
+### Claude library: contexts and skills you keep
+
+Claude Code reads its instructions from the folder it runs in: `CLAUDE.md` for the project's
+context and boundaries, `.claude/rules/NAME.md` for extra rules, `.claude/skills/NAME/SKILL.md`
+for skills, and `.claude/agents` and `.claude/commands` for agents and commands. The library
+keeps the ones you want to reuse, with their versions, so a new project starts from them and the
+improvements you make in one project are not lost.
+
+- **The library is a folder** (`Documents\HB Claude Library` unless you choose another). Each
+  item is a subfolder and each version of it a dated subfolder, with the files laid out as they
+  go in a project. You can also add, rename or delete folders by hand; a README in the folder
+  explains the layout.
+- **New workspace** lists the library's items under *Claude context and skills to include*.
+  Tick the ones you want, pick a version if not the latest, and their files are copied into the
+  folder before the workspace opens.
+- **Claude ▾**, at the top right of the terminal (and of the terminal under the transcriber in
+  document workspaces), works in a workspace that is already open:
+  *Add from the library…* copies more items into the folder, asking before replacing a file that
+  differs. *Save to the library…* lists the Claude files of the folder, ticks the ones that changed
+  since their library version, and saves each as a new version of its item, or as a new item under
+  the name you type. *Open the library folder* and *Choose the library folder…* do what they say.
+- HB remembers which item each file came from, so after you refine a skill or add boundaries to a
+  CLAUDE.md with Claude, saving puts a new version next to the old ones instead of a copy.
+
 ### Transcriber
 
 The right column transcribes speech with [Whisper](https://github.com/ggerganov/whisper.cpp),
@@ -225,6 +249,7 @@ languages).
 | Ctrl+S | editor | Save now (and compile LaTeX, or reload the deck) |
 | ←, →, Space, Home, End, F | slide deck | Previous / next slide, first, last, full screen |
 | Esc | presentation window | End the presentation |
+| Claude ▾ | terminal header | Add contexts and skills from the library, or save the folder's to it |
 | click a slide | presenter view (two screens) | Jump the projector to that slide |
 | Ctrl+wheel, Ctrl+0, Ctrl+± | PDF preview | Zoom |
 | Enter, Backspace, F5, F2, Del | SFTP window | Open / copy, parent folder, refresh, rename, delete |
@@ -240,6 +265,7 @@ Text selected with the mouse anywhere in the program is copied to the clipboard.
 | Users, settings, speech models, browser cache | `%LOCALAPPDATA%\HB` |
 | Transcriptions | `<workspace folder>\<workspace name>.md` |
 | LaTeX build files | `<document folder>\.latex-build` |
+| Claude library (contexts and skills) | `Documents\HB Claude Library`, or the folder chosen with *Claude ▾ › Choose the library folder…* |
 
 Set the environment variable `HB_DATA_DIR` to keep the data somewhere else (for instance on a
 USB drive with the portable version).
