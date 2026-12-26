@@ -181,6 +181,10 @@ shader backgrounds, and reloads it after every change, staying on the slide you 
   are kept. *Copy the import instructions* gives you the same text to paste into Claude
   yourself. *Add the deck files to this folder* puts the runtime files into a folder that lacks
   them, without touching the files that are there.
+- **PDF**, at the top right of the preview, saves the deck as a PDF beside it (named after the
+  folder, or after the page when it is not index.html): one page per slide, each a photograph of
+  the slide at the resolution of this screen, so shaders and transitions become still pictures.
+  The PDF then opens in your PDF viewer.
 - **Hide code** and **Hide preview** fold the editor or the running deck away so the other one
   gets the whole pane; the buttons turn into *Show code* and *Show preview*. The choice is kept
   per workspace.

@@ -104,6 +104,21 @@ internal static class Screens
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr window, out Rect rect);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+
+    /// <summary>The size in pixels of the screen holding <paramref name="window"/> (the primary one without a window).</summary>
+    public static (int Width, int Height) PixelSizeOf(Window? window)
+    {
+        const uint defaultToPrimary = 1, defaultToNearest = 2;
+        var handle = window != null ? new WindowInteropHelper(window).Handle : IntPtr.Zero;
+        var monitor = MonitorFromWindow(handle, handle == IntPtr.Zero ? defaultToPrimary : defaultToNearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+            return (info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top);
+        return (1920, 1080);
+    }
+
     /// <summary>A screen that does not hold the centre of <paramref name="window"/>; null when there is only one screen.</summary>
     public static (int Left, int Top, int Right, int Bottom)? OtherThan(Window? window)
     {

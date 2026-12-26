@@ -110,6 +110,17 @@ public sealed class PreviewView : ContentControl, IDisposable
         }
     }
 
+    /// <summary>Calls a DevTools protocol method on the page (screenshots, screen emulation); null when it failed.</summary>
+    public async Task<string?> DevToolsAsync(string method, string parametersJson)
+    {
+        if (!_ready || _disposed || _web.CoreWebView2 is not { } core) return null;
+        try { return await core.CallDevToolsProtocolMethodAsync(method, parametersJson); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;

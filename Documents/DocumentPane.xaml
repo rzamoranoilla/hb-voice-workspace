@@ -158,7 +158,16 @@
                      Foreground="#FF8B8B" Padding="10,6" BorderThickness="0" Visibility="Collapsed" />
             <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" Background="#22FFFFFF" />
             <Grid Grid.Row="4" Background="#161616">
-                <local:PreviewView x:Name="DockedPreview" />
+                <DockPanel>
+                    <!-- Slides: a strip over the deck with the PDF export at its top right corner -->
+                    <DockPanel x:Name="PreviewBar" DockPanel.Dock="Top" Margin="8,4,8,4" LastChildFill="False"
+                               Visibility="Collapsed">
+                        <Button x:Name="PdfButton" DockPanel.Dock="Right" FontSize="11" Padding="8,2" Content="PDF"
+                                Click="Pdf_Click"
+                                ToolTip="Save the deck as a PDF beside it: one page per slide at this screen's resolution, with the animations as still pictures" />
+                    </DockPanel>
+                    <local:PreviewView x:Name="DockedPreview" />
+                </DockPanel>
             </Grid>
         </Grid>
     </DockPanel>

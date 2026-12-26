@@ -82,7 +82,7 @@ public partial class DocumentPane : UserControl
         _stopped = stopped;
         Editor.IsReadOnly = stopped;
         NewFileButton.IsEnabled = CompileButton.IsEnabled = PopOutButton.IsEnabled = TerminalButton.IsEnabled =
-            PresentButton.IsEnabled = !stopped;
+            PresentButton.IsEnabled = PdfButton.IsEnabled = !stopped;
         if (stopped)
         {
             FlushSave();
@@ -154,7 +154,7 @@ public partial class DocumentPane : UserControl
             _output = _documentOutput = null;
             CompileButton.Visibility = IsLatex ? Visibility.Visible : Visibility.Collapsed;
             PaperButton.Visibility = PresentButton.Visibility = CodeToggleButton.Visibility = PreviewToggleButton.Visibility =
-                IsSlides ? Visibility.Visible : Visibility.Collapsed;
+                PreviewBar.Visibility = IsSlides ? Visibility.Visible : Visibility.Collapsed;
             UpdateCodeVisibility();
             UpdatePreviewPlacement();
             BuildTree();
@@ -1063,6 +1063,55 @@ public partial class DocumentPane : UserControl
     }
 
     private void ClosePresentation() => _presentation?.Close();
+
+    private bool _exportingPdf;
+
+    /// <summary>
+    /// Saves the deck as a PDF beside it: every slide photographed at the resolution of this screen
+    /// (the deck's shape scaled to fill it), so shaders and transitions become still pictures.
+    /// </summary>
+    private async void Pdf_Click(object sender, RoutedEventArgs e)
+    {
+        if (_exportingPdf || _stopped || _workspace is not { } workspace) return;
+        if (_presenterMode)
+        {
+            StatusText.Text = "End the presentation first: the preview is showing the presenter view, not the deck.";
+            return;
+        }
+        var deck = SlidesProject.FindDeck(workspace, _file);
+        if (deck == null)
+        {
+            StatusText.Text = "No deck to export: this folder has no HTML page.";
+            return;
+        }
+
+        _exportingPdf = true;
+        PdfButton.IsEnabled = false;
+        var path = SlidesPdf.PathFor(deck);
+        try
+        {
+            var view = _window?.View ?? DockedPreview;
+            await view.Ready;
+            var screen = Screens.PixelSizeOf(Window.GetWindow(this));
+            var (width, height) = await SlidesPdf.PageSizeAsync(view, screen.Width, screen.Height);
+            var pictures = await SlidesPdf.CaptureSlidesAsync(view, width, height, new Progress<string>(s => StatusText.Text = s));
+            await Task.Run(() => SlidesPdf.Write(path, pictures, width, height, Path.GetFileNameWithoutExtension(path)));
+            StatusText.Text = $"PDF saved: {Path.GetFileName(path)} — {pictures.Count} slides at {width}×{height}";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                       or System.Text.Json.JsonException or FormatException or System.ComponentModel.Win32Exception)
+        {
+            StatusText.Text = File.Exists(path) && ex is System.ComponentModel.Win32Exception
+                ? $"PDF saved: {Path.GetFileName(path)}, but no program opens PDF files on this computer."
+                : "The PDF could not be made: " + ex.Message;
+        }
+        finally
+        {
+            _exportingPdf = false;
+            PdfButton.IsEnabled = !_stopped;
+        }
+    }
 
     private void Paper_Click(object sender, RoutedEventArgs e)
     {
