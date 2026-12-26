@@ -68,12 +68,14 @@ public static class SlidesPdf
             var metrics = $"{{\"width\":{width},\"height\":{height},\"deviceScaleFactor\":1,\"mobile\":false}}";
             if (await view.DevToolsAsync("Emulation.setDeviceMetricsOverride", metrics) == null)
                 throw new InvalidOperationException("The browser did not accept the page size.");
+            await view.RunScriptAsync(FreezeStyle);
             for (int n = 0; n < count; n++)
             {
                 cancellation.ThrowIfCancellationRequested();
                 progress?.Report($"Photographing slide {n + 1} of {count}…");
-                await view.RunScriptAsync($"location.hash = '#{n + 1}'; if (window.lensHide) lensHide()");
+                await view.RunScriptAsync($"location.hash = '#{n + 1}'; if (window.lensHide) lensHide(); {FinishAnimations}");
                 await WaitForSlideAsync(view, n, cancellation);
+                await view.RunScriptAsync(FinishAnimations);
                 var shot = await view.DevToolsAsync("Page.captureScreenshot",
                     $"{{\"format\":\"jpeg\",\"quality\":92,\"clip\":{{\"x\":0,\"y\":0,\"width\":{width},\"height\":{height},\"scale\":1}},\"captureBeyondViewport\":true}}");
                 if (shot == null) throw new InvalidOperationException($"The browser did not return the picture of slide {n + 1}.");
@@ -84,10 +86,25 @@ public static class SlidesPdf
         finally
         {
             await view.DevToolsAsync("Emulation.clearDeviceMetricsOverride", "{}");
-            await view.RunScriptAsync(Overlay("") + $"; location.hash = '#{current + 1}'");
+            await view.RunScriptAsync(Overlay("") + $"; location.hash = '#{current + 1}'; " +
+                                      "(function(){var s=document.getElementById('hb-pdf-freeze'); if(s) s.remove();})()");
         }
         return images;
     }
+
+    /// <summary>
+    /// While the pictures are taken, every CSS transition and animation lasts 0 s, so the slide
+    /// fade-in and any entrance effect are already at their end: nothing is photographed half
+    /// transparent. Elements that are meant to stay translucent keep their own opacity.
+    /// </summary>
+    private const string FreezeStyle =
+        "(function(){if(document.getElementById('hb-pdf-freeze'))return;var s=document.createElement('style');s.id='hb-pdf-freeze';" +
+        "s.textContent='*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;" +
+        "animation-duration:0s!important;animation-delay:0s!important}';document.head.appendChild(s);})()";
+
+    /// <summary>Jumps the animations still running (started before the freeze, or endless ones) to their end.</summary>
+    private const string FinishAnimations =
+        "(function(){if(!document.getAnimations)return;document.getAnimations().forEach(function(a){try{a.finish()}catch(e){try{a.pause()}catch(f){}}})})()";
 
     /// <summary>Hides (or shows again) the slide counter and the key hint, which are not part of a slide.</summary>
     private static string Overlay(string visibility) =>
