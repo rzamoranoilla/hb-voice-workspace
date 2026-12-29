@@ -15,7 +15,8 @@ public sealed record HbRequest(string Command, string[] Args, string Cwd);
 public sealed record HbReply(bool Ok, string Message);
 
 /// <summary>
-/// The <c>hb</c> command line: <c>HB.exe --cli …</c> (through hb.cmd beside it) connects to the
+/// The <c>hb</c> command line: <c>HB.exe open …</c> (hb resolves to HB.exe on the PATH; PowerShell
+/// in the terminals also has an hb function that waits for the answer) connects to the
 /// named pipe of the app instance that started the terminal (HB_PIPE), sends the request and
 /// prints the answer. Runs before any WPF code, so it is quick.
 /// </summary>
@@ -34,6 +35,7 @@ public static class HbCli
 
     public static int Run(string[] args)
     {
+        JoinTerminal();
         var command = args.Length > 0 ? args[0].ToLowerInvariant() : "help";
         if (command is "help" or "-h" or "--help" or "/?")
         {
@@ -43,7 +45,7 @@ public static class HbCli
         var pipe = Environment.GetEnvironmentVariable(PipeVariable);
         if (string.IsNullOrEmpty(pipe))
         {
-            Console.Error.WriteLine("hb: this terminal was not started by HB Voice Workspace (HB_PIPE is not set).");
+            Console.WriteLine("hb: this terminal was not started by HB Voice Workspace (HB_PIPE is not set).");
             return 2;
         }
         var request = new HbRequest(command, args.Skip(1).ToArray(), Directory.GetCurrentDirectory());
@@ -58,22 +60,44 @@ public static class HbCli
             var reply = line == null ? null : JsonSerializer.Deserialize<HbReply>(line);
             if (reply == null)
             {
-                Console.Error.WriteLine("hb: no answer from HB Voice Workspace.");
+                Console.WriteLine("hb: no answer from HB Voice Workspace.");
                 return 1;
             }
-            if (reply.Ok) Console.WriteLine(reply.Message);
-            else Console.Error.WriteLine("hb: " + reply.Message);
+            Console.WriteLine(reply.Ok ? reply.Message : "hb: " + reply.Message); // all on the output: PowerShell makes an error record of each line on the error stream
             return reply.Ok ? 0 : 1;
         }
         catch (TimeoutException)
         {
-            Console.Error.WriteLine("hb: HB Voice Workspace did not answer; is the program still running?");
+            Console.WriteLine("hb: HB Voice Workspace did not answer; is the program still running?");
             return 1;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            Console.Error.WriteLine("hb: " + ex.Message);
+            Console.WriteLine("hb: " + ex.Message);
             return 1;
         }
     }
+
+    /// <summary>
+    /// HB.exe is a windowed program, so it has no console of its own: when its output is not
+    /// redirected to a pipe or a file (where it works as is), it joins the terminal's console and
+    /// writes to that console's output device, since the standard handles do not follow the join.
+    /// </summary>
+    private static void JoinTerminal()
+    {
+        if (Console.IsOutputRedirected && Console.IsErrorRedirected) return;
+        if (!AttachConsole(AttachParentProcess)) return;
+        try
+        {
+            var console = new StreamWriter(new FileStream("CONOUT$", FileMode.Open, FileAccess.Write, FileShare.ReadWrite), new UTF8Encoding(false)) { AutoFlush = true };
+            if (!Console.IsOutputRedirected) Console.SetOut(console);
+            if (!Console.IsErrorRedirected) Console.SetError(console);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // then the standard handles are used as they are
+    }
+
+    private const uint AttachParentProcess = 0xFFFFFFFF;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AttachConsole(uint processId);
 }

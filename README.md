@@ -397,7 +397,7 @@ with the tag's number.
 | `App.xaml.cs`, `SplashWindow`, `LoginWindow`, `MainWindow` | Start-up, warm-up screen, accounts, the three-column window |
 | `Models.cs`, `Accounts.cs` | Settings, workspaces, templates, local user accounts |
 | `Terminal/` | ConPTY pseudo-console and the xterm.js terminal view (WebView2) |
-| `Program.cs`, `hb.cmd`, `Automation/` | Entry point; the `hb` command of the terminals (named-pipe client and server) |
+| `Program.cs`, `Automation/` | Entry point; the `hb` command of the terminals (named-pipe client and server) |
 | `Browser/` | HB's browser window (`hb open`) |
 | `Claude/` | Claude library (contexts and skills with versions) and the HB rule written into every workspace |
 | `Documents/` | Markdown/LaTeX/Slides/Website pane, preview, LaTeX compiler, slides and website projects, presentation window, find highlighter, Grammarly-aware editor |

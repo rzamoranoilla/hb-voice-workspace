@@ -172,7 +172,7 @@ public sealed class TerminalView : ContentControl, IDisposable
                 : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             // The shell inherits the app's environment; the workspace folder is set just before, for the hb command.
             Environment.SetEnvironmentVariable("HB_WORKSPACE", directory);
-            _console = new PseudoConsole($"\"{FindShell()}\" -NoLogo", directory, cols, rows);
+            _console = new PseudoConsole(ShellCommandLine(), directory, cols, rows);
             _console.OutputReceived += text => Dispatcher.BeginInvoke(() =>
             {
                 if (_disposed) return;
@@ -187,6 +187,17 @@ public sealed class TerminalView : ContentControl, IDisposable
             _web.CoreWebView2.PostWebMessageAsString("Could not start PowerShell: " + ex.Message);
             _ready.TrySetResult();
         }
+    }
+
+    /// <summary>
+    /// The shell of the terminals, with the <c>hb</c> command defined as a function: HB.exe is a
+    /// windowed program, which PowerShell would not wait for, but it waits for one whose output
+    /// it reads. (Other shells, such as bash, find HB.exe on the PATH as hb and wait by themselves.)
+    /// </summary>
+    public static string ShellCommandLine()
+    {
+        var exe = Path.Combine(AppContext.BaseDirectory, "HB.exe").Replace("'", "''");
+        return $"\"{FindShell()}\" -NoLogo -NoExit -Command \"function global:hb {{ & '{exe}' @args | Out-Host }}\"";
     }
 
     /// <summary>Prefers PowerShell 7 (pwsh) when installed, otherwise Windows PowerShell.</summary>

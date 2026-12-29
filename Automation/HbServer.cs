@@ -21,7 +21,7 @@ public static class HbServer
 
     /// <summary>
     /// Makes the terminals able to find this instance: the pipe name, the version and the
-    /// <c>hb</c> command (hb.cmd beside the exe) on the PATH. Called once, before any terminal starts.
+    /// <c>hb</c> command (HB.exe itself, found as hb) on the PATH. Called once, before any terminal starts.
     /// </summary>
     public static void PrepareEnvironment()
     {

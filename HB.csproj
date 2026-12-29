@@ -15,7 +15,7 @@
     <!-- Icon of the exe, and so of every window and the taskbar button (built from Assets\logo.png) -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Version>1.8.0</Version>
-    <!-- Program.Main: HB.exe with the cli switch is the hb command of the terminals; otherwise the app starts -->
+    <!-- Program.Main: HB.exe with arguments is the hb command of the terminals; without, the app -->
     <StartupObject>HB.Program</StartupObject>
     <Product>HB Voice Workspace</Product>
     <Company>Zamoilla</Company>
@@ -38,7 +38,6 @@
 
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="hb.cmd" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
