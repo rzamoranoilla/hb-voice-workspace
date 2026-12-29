@@ -115,6 +115,11 @@ The middle column becomes a writing desk:
   browser focused to filter files by name, through all subfolders.
 - **Editor** in the middle. Changes are saved automatically shortly after you stop typing
   (Ctrl+S saves at once, and compiles a LaTeX document).
+- **Any text file opens in it**, whatever the kind of workspace: Markdown notes (such as the
+  `notes.md` of the Note button), LaTeX, HTML, CSS, scripts, JSON, CSV… The preview follows
+  the file: a Markdown file is rendered as you type, a `.tex` file is compiled, an HTML page
+  runs, in a LaTeX or Slides workspace as much as in a Markdown one. Only the buttons of the
+  toolbar depend on the kind of workspace.
 - **Preview** at the bottom, or in its own window with **Pop out** so it can live on another
   screen. The preview keeps your reading position when the document is rebuilt after a change.
 - **Terminal** opens a PowerShell in the document folder, under the transcriber, for `git`,

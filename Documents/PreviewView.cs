@@ -45,6 +45,7 @@ public sealed class PreviewView : ContentControl, IDisposable
     private string? _loadingUrl;   // the user's page being navigated to
     private string? _shownUrl;     // the user's page that is loaded
     private bool _reloadFile;      // the page changed on disk: load it again
+    private ulong _loadingNavigation; // the browser's id of the navigation to the page being loaded
 
     /// <summary>Completes once the browser engine is up and the preview page is loaded (or failed to).</summary>
     public Task Ready => _readyTask.Task;
@@ -312,6 +313,10 @@ public sealed class PreviewView : ContentControl, IDisposable
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         if (_loadingPage == Page.None) return;
+        // Only the navigation to the page being loaded counts: the one before it, cut short when
+        // the next page was asked for while it was still loading, ends with this event too, and
+        // taking that for ours would post the content to a page about to be replaced.
+        if (e.NavigationId != _loadingNavigation) return;
         _page = _loadingPage;
         _shownUrl = _page == Page.File ? _loadingUrl : null;
         _loadingPage = Page.None;
@@ -328,12 +333,34 @@ public sealed class PreviewView : ContentControl, IDisposable
     {
         if (e.Uri.StartsWith(HtmlPage, StringComparison.OrdinalIgnoreCase) ||
             e.Uri.StartsWith(PdfPage, StringComparison.OrdinalIgnoreCase))
+        {
+            RememberIfOurs(e);
             return;
+        }
         if ((_loadingPage == Page.File || _page == Page.File) &&
             Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && (uri.Host == DocumentHost || uri.Host == "hb.assets"))
+        {
+            RememberIfOurs(e);
             return; // the deck or the presenter page, or a move inside it (another slide)
+        }
         e.Cancel = true;
         OpenInBrowser(e.Uri);
+    }
+
+    /// <summary>Keeps the id of the navigation that loads the page asked for, to tell its completion apart.</summary>
+    private void RememberIfOurs(CoreWebView2NavigationStartingEventArgs e)
+    {
+        // The user's page: any allowed navigation while it is being loaded (the browser may spell
+        // its address differently from the one asked for). The app's pages: their own address.
+        var expected = _loadingPage switch
+        {
+            Page.Html => HtmlPage,
+            Page.Pdf => PdfPage,
+            Page.File => "",
+            _ => null,
+        };
+        if (expected != null && e.Uri.StartsWith(expected, StringComparison.OrdinalIgnoreCase))
+            _loadingNavigation = e.NavigationId;
     }
 
     private static void OpenInBrowser(string uri)

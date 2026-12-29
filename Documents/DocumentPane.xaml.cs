@@ -114,7 +114,7 @@ public partial class DocumentPane : UserControl
         _saveTimer.Tick += (_, _) =>
         {
             FlushSave();
-            if (CurrentMode != Mode.Markdown) RefreshOutput(); // markdown is rendered as you type
+            if (!IsMarkdownFile) RefreshOutput(); // markdown is rendered as you type
         };
         _renderTimer.Tick += (_, _) => RenderMarkdown();
         _quietTimer.Tick += (_, _) => OnQuiet();
@@ -146,16 +146,57 @@ public partial class DocumentPane : UserControl
         _ => MarkdownExtensions,
     };
 
-    /// <summary>Builds the output of the open document: renders the markdown, compiles the PDF or reloads the deck or the site.</summary>
+    /// <summary>
+    /// Text files that open in the editor in every kind of workspace (notes, scripts, code), on
+    /// top of the kind's own files: a note in a LaTeX folder is edited here, not in another program.
+    /// </summary>
+    private static readonly string[] EditableExtensions =
+    [
+        ".md", ".markdown", ".mdown", ".txt", ".tex", ".bib", ".sty", ".cls", ".bst", ".html", ".htm", ".css", ".js", ".mjs", ".ts",
+        ".json", ".xml", ".csv", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".log", ".py", ".ps1", ".sh", ".bat", ".cmd", ".r", ".m", ".jl",
+    ];
+
+    private static readonly string[] MarkdownOnlyExtensions = [".md", ".markdown", ".mdown"];
+
+    /// <summary>The open file is Markdown: it is rendered as it is typed, whatever the workspace kind.</summary>
+    private bool IsMarkdownFile => _file != null && MarkdownOnlyExtensions.Contains(Path.GetExtension(_file), StringComparer.OrdinalIgnoreCase);
+
+    private static bool HasExtension(string? file, params string[] extensions) =>
+        file != null && extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Builds the output of the open file. The file's type comes first: Markdown is rendered and a
+    /// .tex file compiled in any workspace; a page runs in a Slides or Website workspace as the deck
+    /// or the site, elsewhere on its own. Other files leave the output to the workspace kind.
+    /// </summary>
     private void RefreshOutput()
     {
+        if (IsMarkdownFile) { RenderMarkdown(); return; }
+        if (HasExtension(_file, ".tex")) { Compile(); return; }
+        if (HasExtension(_file, ".html", ".htm") && CurrentMode is Mode.Markdown or Mode.Latex)
+        {
+            var page = _file!;
+            Present(view => view.ShowFile(page));
+            return;
+        }
         switch (CurrentMode)
         {
             case Mode.Latex: Compile(); break;
             case Mode.Slides: ShowDeck(); break;
             case Mode.Website: ShowSite(); break;
-            default: RenderMarkdown(); break;
+            default:
+                if (_file == null || HasExtension(_file, MarkdownExtensions)) RenderMarkdown();
+                else ShowPlainText();
+                break;
         }
+    }
+
+    /// <summary>A script or data file in a Markdown workspace: shown as it is, since there is nothing to build from it.</summary>
+    private void ShowPlainText()
+    {
+        if (_stopped) return;
+        var html = "<pre>" + WebUtility.HtmlEncode(Editor.Text) + "</pre>";
+        Present(view => view.ShowHtml(html, _file == null ? null : Path.GetDirectoryName(_file)));
     }
 
     /// <summary>Shows the editor for a workspace, reopening the file it had open.</summary>
@@ -295,7 +336,7 @@ public partial class DocumentPane : UserControl
         StatusText.Text = "Editing…";
         _saveTimer.Stop();
         _saveTimer.Start();
-        if (CurrentMode == Mode.Markdown)
+        if (IsMarkdownFile || (CurrentMode == Mode.Markdown && !HasExtension(_file, ".tex", ".html", ".htm")))
         {
             _renderTimer.Stop();
             _renderTimer.Start();
@@ -307,7 +348,7 @@ public partial class DocumentPane : UserControl
         if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
         {
             FlushSave();
-            if (CurrentMode != Mode.Markdown) RefreshOutput();
+            if (!IsMarkdownFile) RefreshOutput();
             e.Handled = true;
         }
         else if (e.Key == Key.F3 && FindBox.Text.Length > 0)
@@ -516,9 +557,9 @@ public partial class DocumentPane : UserControl
             InitialDirectory = _workspace.Path,
             Filter = CurrentMode switch
             {
-                Mode.Latex => "LaTeX (*.tex)|*.tex|All files|*.*",
-                Mode.Slides => "Slide deck (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|All files|*.*",
-                Mode.Website => "Web page (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|All files|*.*",
+                Mode.Latex => "LaTeX (*.tex)|*.tex|Markdown note (*.md)|*.md|All files|*.*",
+                Mode.Slides => "Slide deck (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|Markdown note (*.md)|*.md|All files|*.*",
+                Mode.Website => "Web page (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|Markdown note (*.md)|*.md|All files|*.*",
                 _ => "Markdown (*.md)|*.md|All files|*.*",
             },
             DefaultExt = CurrentMode switch { Mode.Latex => ".tex", Mode.Slides or Mode.Website => ".html", _ => ".md" },
@@ -546,9 +587,9 @@ public partial class DocumentPane : UserControl
             Title = "Open a file",
             Filter = CurrentMode switch
             {
-                Mode.Latex => "LaTeX files|*.tex;*.bib;*.sty;*.cls;*.bst|All files|*.*",
-                Mode.Slides => "Deck files|*.html;*.htm;*.css;*.js;*.json|All files|*.*",
-                Mode.Website => "Website files|*.html;*.htm;*.css;*.js;*.mjs;*.ts;*.json;*.xml|All files|*.*",
+                Mode.Latex => "LaTeX files|*.tex;*.bib;*.sty;*.cls;*.bst|Markdown and text|*.md;*.markdown;*.txt|All files|*.*",
+                Mode.Slides => "Deck files|*.html;*.htm;*.css;*.js;*.json|Markdown and text|*.md;*.markdown;*.txt|All files|*.*",
+                Mode.Website => "Website files|*.html;*.htm;*.css;*.js;*.mjs;*.ts;*.json;*.xml|Markdown and text|*.md;*.markdown;*.txt|All files|*.*",
                 _ => "Markdown and text|*.md;*.markdown;*.mdown;*.txt|All files|*.*",
             },
         };
@@ -686,7 +727,8 @@ public partial class DocumentPane : UserControl
 
     private FileKind KindOf(FileInfo file)
     {
-        if (DocumentExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Document;
+        if (DocumentExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase) ||
+            EditableExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Document;
         if (ImageExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Image;
         if (file.Extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return FileKind.Pdf;
         return FileKind.Other;
