@@ -73,7 +73,11 @@ public static class ClaudeLibrary
             var dir = Path.Combine(folder, relative);
             if (!Directory.Exists(dir)) return;
             foreach (var file in Directory.GetFiles(dir, "*.md").OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase))
-                pieces.Add(new WorkspacePiece(relative + "/" + Path.GetFileName(file), false, kind));
+            {
+                var piece = relative + "/" + Path.GetFileName(file);
+                if (HbContext.IsOwn(piece)) continue; // HB's own rule about the workspace: not something to keep in the library
+                pieces.Add(new WorkspacePiece(piece, false, kind));
+            }
         }
 
         void AddFolders(string relative, string kind)

@@ -229,6 +229,42 @@ the terminal is the one writing the files.
 - **PowerShell** opens a terminal in the folder under the transcriber, for `npm`, a static-site
   generator or Claude Code. Changes inside `node_modules` are ignored by the preview.
 
+### Claude in the workspace: the HB rule, the `hb` command and the browser window
+
+Claude Code started in a terminal of a workspace knows where it is. HB writes
+`.claude/rules/hb-workspace.md` into every workspace folder (when the workspace is created or
+started), a short rule that Claude Code loads in every session: what HB is, what kind of
+workspace this is and how its preview behaves, where the dictations are saved, what the `hb`
+command does, and how to act on websites. The file is HB's own and is written again when HB is
+updated; keep your rules in `CLAUDE.md` or in other files of `.claude/rules/`. *Claude ▾ › Write
+HB's rule for Claude again* restores it.
+
+The terminals have an **`hb` command** that talks to the running HB:
+
+| Command | What HB does |
+|---|---|
+| `hb open <url or file>` | Shows a web page, or a file of the folder (HTML, PDF, image, text, Markdown rendered), in **HB's browser window**, where you read and scroll it. |
+| `hb say "<text>"` | Reads the text aloud with the selected voice. |
+| `hb status` | Prints the workspace the terminal belongs to and HB's version. |
+| `hb help` | Lists the commands. |
+
+Ask Claude to search something and it can open the page it found with `hb open`, so the result is
+on your screen instead of described. The browser window has an address bar, back, forward and
+reload, keeps your logins between runs in HB's own browser profile, and saves downloads into the
+workspace folder. *Open in browser ↗* sends the page to your default browser. It is a window for
+looking: Claude cannot click or type in it.
+
+To **act on a website** (log in, fill forms, click through a web app such as Onshape, export a
+file), the rule points Claude to Claude Code's own Chrome integration: *Claude ▾ › Start Claude
+with Chrome* runs `claude --chrome` in the terminal, and Claude then drives your Google Chrome
+through the [Claude in Chrome](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn)
+extension (version 1.0.36 or later, signed in to the same Claude account; a Claude plan, not an
+API key), in a tab group of the session, with the sites you are already signed into. There is no
+second agent in the browser: the Claude in your terminal is the one acting, so what it learns
+there stays in its conversation. The rule asks it to keep a record of its web work in
+`hb-web-notes.md` in the folder, so a later session can go on from there, and *Claude ▾ › Continue
+the last Claude conversation* runs `claude --continue --chrome` to reopen the previous one.
+
 ### Claude library: contexts and skills you keep
 
 Claude Code reads its instructions from the folder it runs in: `CLAUDE.md` for the project's
@@ -361,6 +397,9 @@ with the tag's number.
 | `App.xaml.cs`, `SplashWindow`, `LoginWindow`, `MainWindow` | Start-up, warm-up screen, accounts, the three-column window |
 | `Models.cs`, `Accounts.cs` | Settings, workspaces, templates, local user accounts |
 | `Terminal/` | ConPTY pseudo-console and the xterm.js terminal view (WebView2) |
+| `Program.cs`, `hb.cmd`, `Automation/` | Entry point; the `hb` command of the terminals (named-pipe client and server) |
+| `Browser/` | HB's browser window (`hb open`) |
+| `Claude/` | Claude library (contexts and skills with versions) and the HB rule written into every workspace |
 | `Documents/` | Markdown/LaTeX/Slides/Website pane, preview, LaTeX compiler, slides and website projects, presentation window, find highlighter, Grammarly-aware editor |
 | `Speech/` | Whisper transcriber, Ogg Opus reader, Windows text-to-speech, transcript file |
 | `Sftp/` | SFTP window: session (SSH.NET), local and remote file sources, the two panes |

@@ -9,6 +9,7 @@ public partial class App : Application
         base.OnStartup(e);
         SelectToCopy.Install();
         SmoothScroll.Install();
+        HB.Automation.HbServer.PrepareEnvironment(); // before any terminal starts: they inherit the hb command and the pipe name
 
         // The slow components warm up behind the splash screen; then the user logs in.
         var splash = new SplashWindow();

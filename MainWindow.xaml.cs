@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Threading;
+using HB.Automation;
 using HB.Claude;
 using HB.Documents;
 using HB.Sftp;
@@ -83,6 +84,86 @@ public partial class MainWindow : Window
         WorkspaceList.SelectedItem = _workspaces.FirstOrDefault(w => w.Path == _settings.SelectedWorkspace)
                                      ?? _workspaces.FirstOrDefault();
         ShowWorkspace();
+        HbServer.Start(HandleHbRequestAsync);
+    }
+
+    // ---- The hb command of the terminals, and the browser window ----
+
+    private HB.Browser.BrowserWindow? _browser;
+
+    /// <summary>The browser window, made when first needed; a closed one is made again.</summary>
+    private HB.Browser.BrowserWindow Browser
+    {
+        get
+        {
+            if (_browser == null)
+            {
+                _browser = new HB.Browser.BrowserWindow();
+                _browser.Closed += (_, _) => _browser = null;
+            }
+            return _browser;
+        }
+    }
+
+    /// <summary>The workspace a folder belongs to: the one whose path is the folder or an ancestor of it.</summary>
+    private Workspace? WorkspaceOf(string folder) =>
+        _workspaces.Where(w => folder.StartsWith(w.Path, StringComparison.OrdinalIgnoreCase) &&
+                               (folder.Length == w.Path.Length || folder[w.Path.Length] == Path.DirectorySeparatorChar))
+                   .OrderByDescending(w => w.Path.Length).FirstOrDefault();
+
+    /// <summary>Does what a terminal asked with <c>hb …</c>; runs on the UI thread.</summary>
+    private async Task<Automation.HbReply> HandleHbRequestAsync(Automation.HbRequest request)
+    {
+        var workspace = WorkspaceOf(request.Cwd);
+        switch (request.Command)
+        {
+            case "open" or "show":
+            {
+                var target = string.Join(" ", request.Args).Trim();
+                if (target.Length == 0) return new(false, "Give a web address or a file: hb open https://… or hb open report.pdf");
+                var browser = Browser;
+                browser.DownloadFolder = workspace?.Path ?? request.Cwd;
+                try { browser.Show(target, request.Cwd); }
+                catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or UriFormatException)
+                {
+                    return new(false, ex.Message);
+                }
+                browser.BringToFront();
+                return new(true, "Shown in HB's browser window: " + browser.CurrentUrl);
+            }
+            case "say":
+            {
+                var text = string.Join(" ", request.Args).Trim();
+                if (text.Length == 0) return new(false, "Give the text to read: hb say \"Done\"");
+                if (_speaker.IsSpeaking) _speaker.Stop();
+                await _speaker.SpeakAsync(text, VoiceBox.SelectedItem as SpeakerVoice);
+                return new(true, "Read aloud.");
+            }
+            case "status":
+                return new(true, workspace == null
+                    ? $"HB Voice Workspace {Automation.HbServer.AppVersion}; this folder is not a workspace of it."
+                    : $"HB Voice Workspace {Automation.HbServer.AppVersion}; workspace {workspace.Name} " +
+                      $"({WorkspaceTemplate.All.FirstOrDefault(t => t.Id == workspace.Options.Template)?.Name ?? "Default"}) at {workspace.Path}");
+            default:
+                return new(false, "Unknown command. " + Automation.HbCli.Usage);
+        }
+    }
+
+    /// <summary>Runs a command line in the workspace's current terminal: the selected tab, or the terminal under the transcriber.</summary>
+    private void RunInCurrentTerminal(Workspace workspace, string command)
+    {
+        if (workspace.State == WorkspaceState.Stopped)
+        {
+            StatusText.Text = "Start the workspace first.";
+            return;
+        }
+        if (workspace.IsDocument)
+        {
+            RunInSideTerminal(command);
+            return;
+        }
+        if (workspace.SelectedTab?.View is not { } view || !view.SendCommand(command))
+            StatusText.Text = "The terminal is not ready; try again in a moment.";
     }
 
     private Workspace? Current => WorkspaceList.SelectedItem as Workspace;
@@ -137,6 +218,7 @@ public partial class MainWindow : Window
             }
         }
         IncludeFromLibrary(workspace, dialog.ClaudeSelection.ToList());
+        HbContext.Ensure(workspace);
         WorkspaceList.SelectedItem = workspace;
         SaveSettings();
     }
@@ -254,6 +336,7 @@ public partial class MainWindow : Window
     {
         if (workspace.State != WorkspaceState.Stopped || workspace != Current) return;
         workspace.State = WorkspaceState.Starting;
+        HbContext.Ensure(workspace); // Claude Code started in its terminals learns about HB and this workspace
         LoadingTitle.Text = $"Starting {workspace.Name}";
         LoadingStatus.Text = workspace.IsDocument ? "Loading the editor and the preview…" : "Starting PowerShell…";
         ShowWorkspace(); // creates the terminals / shows the editor, under the overlay
@@ -594,6 +677,20 @@ public partial class MainWindow : Window
             .With(_ => ClaudeAdd(workspace)));
         menu.Items.Add(new MenuItem { Header = "Save to the library…", ToolTip = $"Save the contexts and skills of {workspace.Name} as new versions" }
             .With(_ => ClaudeSave(workspace)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Start Claude with Chrome", ToolTip = "Runs claude --chrome in the terminal: Claude can then act in your Google Chrome (the Claude in Chrome extension must be installed)" }
+            .With(_ => RunInCurrentTerminal(workspace, "claude --chrome")));
+        menu.Items.Add(new MenuItem { Header = "Continue the last Claude conversation", ToolTip = "Runs claude --continue --chrome: the last conversation of this folder goes on, with Chrome" }
+            .With(_ => RunInCurrentTerminal(workspace, "claude --continue --chrome")));
+        menu.Items.Add(new MenuItem { Header = "Open HB's browser window", ToolTip = "The window where hb open shows pages and files; downloads go to this folder" }
+            .With(_ =>
+            {
+                var browser = Browser;
+                browser.DownloadFolder = workspace.Path;
+                browser.BringToFront();
+            }));
+        menu.Items.Add(new MenuItem { Header = "Write HB's rule for Claude again", ToolTip = HbContext.RelativePath + ": tells Claude Code about HB, this workspace and the hb command" }
+            .With(_ => StatusText.Text = HbContext.Ensure(workspace) ? "Rule written: " + HbContext.RelativePath : "The rule is already up to date (or is your own file)."));
         menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { Header = "Open the library folder", ToolTip = Library }
             .With(_ => ClaudeLibrary.OpenFolder(Library)));
@@ -1170,6 +1267,7 @@ public partial class MainWindow : Window
     {
         DocPane.FlushSave();
         DocPane.ClosePreviewWindow();
+        _browser?.Close();
         SaveSettings();
         _closing = true;
         _transcriber.Dispose();

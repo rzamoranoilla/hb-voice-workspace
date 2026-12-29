@@ -170,6 +170,8 @@ public sealed class TerminalView : ContentControl, IDisposable
             var directory = Directory.Exists(_workingDirectory)
                 ? _workingDirectory
                 : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            // The shell inherits the app's environment; the workspace folder is set just before, for the hb command.
+            Environment.SetEnvironmentVariable("HB_WORKSPACE", directory);
             _console = new PseudoConsole($"\"{FindShell()}\" -NoLogo", directory, cols, rows);
             _console.OutputReceived += text => Dispatcher.BeginInvoke(() =>
             {

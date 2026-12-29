@@ -797,15 +797,16 @@ public partial class DocumentPane : UserControl
     /// Renders markdown to HTML with every local image pointing at its file on disk, so that
     /// relative paths (also ../ and backslashes), paths with spaces and absolute paths all show.
     /// </summary>
-    public static string RenderMarkdownHtml(string markdown, string folder)
+    public static string RenderMarkdownHtml(string markdown, string folder, Func<string, string>? urlOf = null)
     {
+        urlOf ??= PreviewView.UrlOf;
         markdown = ImageWithSpaces.Replace(markdown, "![$1](<$2>)");
         var document = Markdown.Parse(markdown, Pipeline);
         foreach (var link in document.Descendants<LinkInline>())
         {
             if (!link.IsImage || string.IsNullOrWhiteSpace(link.Url)) continue;
             var path = LocalPathOf(link.Url, folder);
-            if (path != null) link.Url = PreviewView.UrlOf(path);
+            if (path != null) link.Url = urlOf(path);
         }
         return document.ToHtml(Pipeline);
     }

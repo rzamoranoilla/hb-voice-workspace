@@ -14,7 +14,9 @@
     <AssemblyTitle>HB Voice Workspace</AssemblyTitle>
     <!-- Icon of the exe, and so of every window and the taskbar button (built from Assets\logo.png) -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.7.0</Version>
+    <Version>1.8.0</Version>
+    <!-- Program.Main: HB.exe with the cli switch is the hb command of the terminals; otherwise the app starts -->
+    <StartupObject>HB.Program</StartupObject>
     <Product>HB Voice Workspace</Product>
     <Company>Zamoilla</Company>
     <Authors>Raul Zamorano-Illanes</Authors>
@@ -36,6 +38,7 @@
 
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="hb.cmd" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
