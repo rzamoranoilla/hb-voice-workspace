@@ -305,6 +305,13 @@ Each dictation becomes an entry with its time and language. The entries are appe
 Markdown file named after the workspace, in the workspace folder (`<workspace name>.md`), so they
 are plain text you can open anywhere. Click an entry to copy it, or select part of its text.
 
+**🎙 Note**, at the top of the work area (over the terminals, or in the editor's toolbar), dictates
+a note about the folder itself: what it is for, the settings of an experiment, what not to forget.
+The text appears in the transcriber while you speak; click the button again to stop, and the note
+is appended with its time to `notes.md` in the workspace folder. A workspace does not have to be
+started to take a note. Claude Code in the folder is told to read `notes.md` first, so a note is
+also a way to brief it.
+
 ### Read aloud
 
 Paste or type text in the **Read aloud** box, choose a voice and press **🔊 Read aloud**. The

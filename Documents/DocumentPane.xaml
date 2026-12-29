@@ -38,6 +38,9 @@
         <DockPanel DockPanel.Dock="Top" Margin="8,8,8,6">
             <Button x:Name="BrowserToggleButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3"
                     VerticalAlignment="Center" Click="BrowserToggle_Click" />
+            <Button x:Name="NoteButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="🎙 Note" Click="Note_Click"
+                    ToolTip="Dictate a note about this folder (what it is for, what to remember); it is saved in notes.md here. Click again to stop." />
             <Button x:Name="PopOutButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
                     VerticalAlignment="Center" Click="PopOut_Click"
                     ToolTip="Show the output in its own window, or bring it back here" />

@@ -188,6 +188,10 @@ public sealed class Workspace : INotifyPropertyChanged
     /// <summary>The markdown file that receives this workspace's transcriptions.</summary>
     public string MarkdownPath => System.IO.Path.Combine(Path, Name + ".md");
 
+    /// <summary>The markdown file of the spoken notes about this folder (the Note button).</summary>
+    public string NotesPath => System.IO.Path.Combine(Path, NotesFileName);
+    public const string NotesFileName = "notes.md";
+
     public ObservableCollection<TerminalTab> Tabs { get; } = new();
     public TerminalTab? SelectedTab { get; set; }
     public int TabCounter { get; set; }

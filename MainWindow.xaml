@@ -135,6 +135,9 @@
                 <Button x:Name="ClaudeButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Content="Claude ▾"
                         VerticalAlignment="Center" Click="Claude_Click"
                         ToolTip="Claude contexts and skills: copy some from your library into this folder, or save the ones you improved here" />
+                <Button x:Name="NoteButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Content="🎙 Note" Margin="0,0,6,0"
+                        VerticalAlignment="Center" Click="Note_Click"
+                        ToolTip="Dictate a note about this folder (what it is for, what to remember); it is saved in notes.md here. Click again to stop." />
                 <Button x:Name="SshToggleButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,6,0"
                         VerticalAlignment="Center" Visibility="Collapsed" Click="SshToggle_Click" />
                 <ListBox x:Name="TabStrip" DockPanel.Dock="Left" SelectionChanged="TabStrip_SelectionChanged"

@@ -70,6 +70,14 @@ public partial class DocumentPane : UserControl
     public void SetTerminalOpen(bool open) =>
         TerminalButton.Content = open ? "Close PowerShell" : "PowerShell";
 
+    /// <summary>Raised by the Note button: the main window records a spoken note about the folder, or stops it.</summary>
+    public event Action? NoteRequested;
+
+    private void Note_Click(object sender, RoutedEventArgs e) => NoteRequested?.Invoke();
+
+    /// <summary>Shows on the Note button whether a note is being recorded.</summary>
+    public void SetNoteRecording(bool recording) => NoteButton.Content = recording ? "⏹ Stop note" : "🎙 Note";
+
     /// <summary>Completes when the preview's browser engine is ready to show output.</summary>
     public Task WhenReadyAsync() => (_window?.View ?? DockedPreview).Ready;
 

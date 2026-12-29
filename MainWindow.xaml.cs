@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         DocPane.StateChanged += SaveSettings;
         DocPane.TerminalToggleRequested += ToggleSideTerminal;
         DocPane.TerminalCommandRequested += RunInSideTerminal;
+        DocPane.NoteRequested += () => Note_Click(DocPane, new RoutedEventArgs());
         UserText.Text = session.Name;
         Title = "HB Voice Workspace — " + session.Name;
 
@@ -921,11 +922,47 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task StartDictationAsync()
+    // ---- Notes about a folder: a dictation saved to notes.md in the workspace ----
+
+    private bool _recordingNote;
+
+    /// <summary>The Note button of the current workspace: starts a spoken note about its folder, or ends it.</summary>
+    private async void Note_Click(object sender, RoutedEventArgs e)
+    {
+        if (_transcriber.IsPlayingFile)
+        {
+            StatusText.Text = "Stop the audio file first.";
+            return;
+        }
+        if (_transcriber.IsRecording && !_recordingNote)
+        {
+            StatusText.Text = "Stop the dictation first; then dictate the note.";
+            return;
+        }
+        NoteButton.IsEnabled = MicButton.IsEnabled = false;
+        try
+        {
+            if (_transcriber.IsRecording) await StopDictationAsync();
+            else await StartDictationAsync(note: true);
+        }
+        finally
+        {
+            NoteButton.IsEnabled = MicButton.IsEnabled = true;
+        }
+    }
+
+    private void SetNoteRecording(bool recording)
+    {
+        _recordingNote = recording;
+        NoteButton.Content = recording ? "⏹ Stop note" : "🎙 Note";
+        DocPane.SetNoteRecording(recording);
+    }
+
+    private async Task StartDictationAsync(bool note = false)
     {
         if (Current is not { } workspace)
         {
-            StatusText.Text = "Open a workspace first: the transcription is saved in its folder.";
+            StatusText.Text = note ? "Open a workspace first: the note is saved in its folder." : "Open a workspace first: the transcription is saved in its folder.";
             return;
         }
 
@@ -946,11 +983,14 @@ public partial class MainWindow : Window
 
         _recordingWorkspace = workspace;
         _recordingLanguage = language;
+        SetNoteRecording(note);
         LiveText.Text = "";
         LivePanel.Visibility = Visibility.Visible;
         LanguageBox.IsEnabled = ModelBox.IsEnabled = false;
-        MicButton.Content = "⏹  Stop dictation";
-        StatusText.Text = $"Listening ({language.Name}) — recording into {workspace.Name}.md";
+        MicButton.Content = note ? "⏹  Stop note" : "⏹  Stop dictation";
+        StatusText.Text = note
+            ? $"Listening ({language.Name}) — a note about {workspace.Name}, saved to {Workspace.NotesFileName}"
+            : $"Listening ({language.Name}) — recording into {workspace.Name}.md";
     }
 
     private async Task StopDictationAsync()
@@ -968,18 +1008,38 @@ public partial class MainWindow : Window
         }
 
         var workspace = _recordingWorkspace!;
+        bool note = _recordingNote;
         _recordingWorkspace = null;
+        SetNoteRecording(false);
         LivePanel.Visibility = Visibility.Collapsed;
         LanguageBox.IsEnabled = ModelBox.IsEnabled = true;
         MicButton.Content = "🎤  Start dictation";
 
         if (text.Length == 0)
         {
-            StatusText.Text = "Microphone off — nothing was heard, no entry saved.";
+            StatusText.Text = note ? "Microphone off — nothing was heard, no note saved." : "Microphone off — nothing was heard, no entry saved.";
             return;
         }
 
-        SaveEntry(workspace, new TranscriptEntry(DateTime.Now, _recordingLanguage!.Name, text), "Microphone off");
+        var entry = new TranscriptEntry(DateTime.Now, _recordingLanguage!.Name, text);
+        if (note) SaveNote(workspace, entry);
+        else SaveEntry(workspace, entry, "Microphone off");
+    }
+
+    /// <summary>Appends a spoken note to notes.md in the workspace folder (it may be open in the editor).</summary>
+    private void SaveNote(Workspace workspace, TranscriptEntry entry)
+    {
+        try
+        {
+            DocPane.FlushSave();
+            TranscriptStore.AppendNote(workspace, entry);
+            DocPane.ReloadIfOpen(workspace.NotesPath);
+            StatusText.Text = $"Note saved to {Workspace.NotesFileName} in {workspace.Name}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "The note could not be saved: " + ex.Message;
+        }
     }
 
     /// <summary>Adds an entry to the workspace list and appends it to its markdown file.</summary>

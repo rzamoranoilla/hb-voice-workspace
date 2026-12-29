@@ -65,6 +65,9 @@ public static class HbContext
         s.Append("- The user often dictates instead of typing: a request may read like speech, with misheard words. Ask when a word makes no sense.\n");
         s.Append("- Dictations are saved to `").Append(transcript).Append("` in this folder, one entry per utterance with its time. ")
          .Append("When the user refers to what they said or dictated, read that file. Do not rewrite it.\n");
+        s.Append("- The user's spoken notes about this folder (what it is for, what to remember: an experiment, its settings) are in `")
+         .Append(Workspace.NotesFileName).Append("`, dictated with the Note button. Read it at the start when it exists; it says what the folder is about. ")
+         .Append("Do not rewrite it either; add to it only when asked.\n");
         s.Append(KindNotes(workspace));
         s.Append('\n');
 
