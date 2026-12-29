@@ -6,7 +6,7 @@ A Windows desktop program that puts, side by side, the places where you work and
 you work with:
 
 - **Workspaces** (left column): each one is a folder on your disk, opened as a set of PowerShell
-  terminals, an SSH terminal, a Markdown editor or a LaTeX editor.
+  terminals, an SSH terminal, a Markdown editor, a LaTeX editor, a slide deck or a website.
 - **The work area** (middle column): the terminals, or the editor with its file browser and live
   preview.
 - **Transcriber and read-aloud** (right column): dictate into the microphone or play an audio
@@ -71,6 +71,7 @@ A workspace is a folder. Press **＋** to open one, choose a folder and a kind:
 | **Markdown** | A Markdown editor with a file browser and a live preview, instead of terminals. |
 | **LaTeX** | A LaTeX editor with a file browser and the compiled PDF, instead of terminals. |
 | **Slides (Paper)** | An HTML slide deck designed in [Paper](https://paper.design) with Paper shaders: the editor, the running deck, a button to open the design in Paper and one to import its slides with Claude. |
+| **Website** | The HTML, CSS and JavaScript of a website: the editor with a file browser and the site running under it or in its own window, reloaded after every change, at desktop, tablet or phone width. |
 
 Clicking a workspace in the list only selects it. Nothing is loaded until you press **▶ Start**
 (or the ▶ next to its name). **⏹** stops it again, closing its terminals and releasing its
@@ -196,6 +197,37 @@ shader backgrounds, and reloads it after every change, staying on the slide you 
   changes, so a last-minute fix in the editor shows at once.
 - A deck is a plain folder: open `index.html` in any browser, or copy the folder to a USB stick,
   and it plays without the program.
+
+### Website
+
+A Website workspace is the same writing desk for a site: its HTML, CSS and JavaScript files in
+the editor, and the site itself running in the preview under the code, or in its own window.
+The preview reloads after every saved change (edits are saved by themselves after a moment, or
+with Ctrl+S), so what you type in a stylesheet shows in the page as you go, also when Claude in
+the terminal is the one writing the files.
+
+- **New workspace.** A folder without an HTML page gets three starter files: `index.html` with a
+  header, a hero, three cards and a footer; `styles.css` with the colours, type and spacing in
+  CSS variables and a phone layout; and `script.js` for the menu on narrow screens. A folder that
+  already has a site opens as it is, also one made by a generator that keeps its pages in a
+  `public` or `src` folder.
+- **Which page is shown.** The HTML file open in the editor; while a stylesheet or a script is
+  being edited, the page shown last (or `index.html`). Its name sits at the left of the preview
+  bar. Links inside the site work in the preview; links to the web open in the browser.
+- **Width**, in the preview bar, shows the page at full width or as a laptop (1280), a tablet
+  (820) or a phone (390) would, centred in the pane, so the responsive layout can be checked
+  without leaving the editor. The choice is kept per workspace.
+- **↻ Reload** loads the page again by hand, and **Browser ↗** opens the page in your default
+  browser.
+- **Site ▾** opens the page in the browser or the folder in Explorer, and *Add the starter files
+  to this folder* puts the three files into a folder that lacks them, without touching the files
+  that are there.
+- **New file…** makes a page, a stylesheet or a script; a new page starts with the site's
+  stylesheet and script linked when they exist beside it.
+- **Hide code** and **Hide preview** work as in the Slides workspace, and **Pop out preview ⧉**
+  moves the running site to its own window, to keep it on another screen while editing.
+- **PowerShell** opens a terminal in the folder under the transcriber, for `npm`, a static-site
+  generator or Claude Code. Changes inside `node_modules` are ignored by the preview.
 
 ### Claude library: contexts and skills you keep
 
@@ -329,11 +361,12 @@ with the tag's number.
 | `App.xaml.cs`, `SplashWindow`, `LoginWindow`, `MainWindow` | Start-up, warm-up screen, accounts, the three-column window |
 | `Models.cs`, `Accounts.cs` | Settings, workspaces, templates, local user accounts |
 | `Terminal/` | ConPTY pseudo-console and the xterm.js terminal view (WebView2) |
-| `Documents/` | Markdown/LaTeX/Slides pane, preview, LaTeX compiler, slides project and presentation window, find highlighter, Grammarly-aware editor |
+| `Documents/` | Markdown/LaTeX/Slides/Website pane, preview, LaTeX compiler, slides and website projects, presentation window, find highlighter, Grammarly-aware editor |
 | `Speech/` | Whisper transcriber, Ogg Opus reader, Windows text-to-speech, transcript file |
 | `Sftp/` | SFTP window: session (SSH.NET), local and remote file sources, the two panes |
 | `Assets/` | xterm.js, MathJax, pdf.js and the HTML pages they run in; logo and icon |
 | `Assets/slides-template/` | The files a new slide deck starts from: `deck.js`, `lens.js`, the bundled Paper shaders, fonts, sample `index.html` |
+| `Assets/website-template/` | The files a new website starts from: `index.html`, `styles.css`, `script.js` |
 | `tools/build-shaders.ps1` | Rebuilds `paper-shaders.js` from the npm package (needs Node.js) |
 | `installer/HB.iss` | Inno Setup script of the installer |
 | `.github/workflows/release.yml` | Builds and publishes a release from a version tag |

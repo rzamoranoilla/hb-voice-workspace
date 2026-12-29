@@ -77,6 +77,22 @@
                     </ContextMenu>
                 </Button.ContextMenu>
             </Button>
+            <!-- Website template -->
+            <Button x:Name="SiteButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="Site ▾" Click="Site_Click" Visibility="Collapsed"
+                    ToolTip="The website: open it in the browser, add the starter files">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Open the page in the browser" Click="SiteOpen_Click"
+                                  ToolTip="Opens the page shown in the preview in your default browser" />
+                        <MenuItem Header="Open the folder" Click="SiteFolder_Click"
+                                  ToolTip="Shows the files of the site in Windows Explorer" />
+                        <Separator />
+                        <MenuItem Header="Add the starter files to this folder" Click="SiteScaffold_Click"
+                                  ToolTip="Puts index.html, styles.css and script.js into the folder; files already there are kept" />
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
             <ToggleButton x:Name="GrammarToggle" DockPanel.Dock="Right" Style="{StaticResource Switch}"
                           Content="Grammarly" Margin="0,0,14,0" VerticalAlignment="Center"
                           Checked="GrammarToggle_Changed" Unchecked="GrammarToggle_Changed"
@@ -159,12 +175,29 @@
             <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" Background="#22FFFFFF" />
             <Grid Grid.Row="4" Background="#161616">
                 <DockPanel>
-                    <!-- Slides: a strip over the deck with the PDF export at its top right corner -->
+                    <!-- Slides: a strip over the deck with the PDF export at its top right corner.
+                         Website: the page shown, its width and a reload button. -->
                     <DockPanel x:Name="PreviewBar" DockPanel.Dock="Top" Margin="8,4,8,4" LastChildFill="False"
                                Visibility="Collapsed">
                         <Button x:Name="PdfButton" DockPanel.Dock="Right" FontSize="11" Padding="8,2" Content="PDF"
                                 Click="Pdf_Click"
                                 ToolTip="Save the deck as a PDF beside it: one page per slide at this screen's resolution, with the animations as still pictures" />
+                        <Button x:Name="BrowserButton" DockPanel.Dock="Right" FontSize="11" Padding="8,2" Content="Browser ↗"
+                                Click="SiteOpen_Click" Visibility="Collapsed"
+                                ToolTip="Open this page in your default browser" />
+                        <ComboBox x:Name="WidthBox" DockPanel.Dock="Right" FontSize="11" Padding="8,2" Margin="0,0,8,0"
+                                  MinWidth="118" SelectionChanged="WidthBox_SelectionChanged" Visibility="Collapsed"
+                                  ToolTip="How wide the page is shown here, to see it as a phone or a tablet would">
+                            <ComboBoxItem Content="Full width" Tag="0" />
+                            <ComboBoxItem Content="Laptop · 1280" Tag="1280" />
+                            <ComboBoxItem Content="Tablet · 820" Tag="820" />
+                            <ComboBoxItem Content="Phone · 390" Tag="390" />
+                        </ComboBox>
+                        <Button x:Name="ReloadButton" DockPanel.Dock="Right" FontSize="11" Padding="8,2" Margin="0,0,8,0"
+                                Content="↻ Reload" Click="Reload_Click" Visibility="Collapsed"
+                                ToolTip="Load the page again (it also reloads by itself after every saved change)" />
+                        <TextBlock x:Name="PageText" DockPanel.Dock="Left" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                     </DockPanel>
                     <local:PreviewView x:Name="DockedPreview" />
                 </DockPanel>

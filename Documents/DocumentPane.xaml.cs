@@ -25,9 +25,10 @@ public partial class DocumentPane : UserControl
     private static readonly string[] MarkdownExtensions = [".md", ".markdown", ".mdown", ".txt"];
     private static readonly string[] LatexExtensions = [".tex", ".bib", ".sty", ".cls", ".bst", ".txt"];
     private static readonly string[] SlidesExtensions = [".html", ".htm", ".css", ".js", ".json"]; // not .md: the transcript must not reload the deck
+    private static readonly string[] WebsiteExtensions = [".html", ".htm", ".css", ".js", ".mjs", ".ts", ".json", ".xml", ".txt"];
 
     /// <summary>What the editor is for; decided by the workspace's template.</summary>
-    private enum Mode { Markdown, Latex, Slides }
+    private enum Mode { Markdown, Latex, Slides, Website }
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico", ".avif"];
     private static readonly MarkdownPipeline Pipeline =
         new MarkdownPipelineBuilder().UseAdvancedExtensions().Use<DisplayMathExtension>().Build();
@@ -82,7 +83,7 @@ public partial class DocumentPane : UserControl
         _stopped = stopped;
         Editor.IsReadOnly = stopped;
         NewFileButton.IsEnabled = CompileButton.IsEnabled = PopOutButton.IsEnabled = TerminalButton.IsEnabled =
-            PresentButton.IsEnabled = PdfButton.IsEnabled = !stopped;
+            PresentButton.IsEnabled = PdfButton.IsEnabled = ReloadButton.IsEnabled = !stopped;
         if (stopped)
         {
             FlushSave();
@@ -122,23 +123,29 @@ public partial class DocumentPane : UserControl
 
     private bool IsLatex => _workspace?.IsLatex == true;
     private bool IsSlides => _workspace?.IsSlides == true;
-    private Mode CurrentMode => IsSlides ? Mode.Slides : IsLatex ? Mode.Latex : Mode.Markdown;
+    private bool IsWebsite => _workspace?.IsWebsite == true;
+    private Mode CurrentMode => IsWebsite ? Mode.Website : IsSlides ? Mode.Slides : IsLatex ? Mode.Latex : Mode.Markdown;
+
+    /// <summary>The templates whose output is a running page: the code and the preview can each be hidden.</summary>
+    private bool HasPage => IsSlides || IsWebsite;
 
     /// <summary>The files that are edited here and whose change on disk rebuilds the output.</summary>
     private string[] DocumentExtensions => CurrentMode switch
     {
+        Mode.Website => WebsiteExtensions,
         Mode.Slides => SlidesExtensions,
         Mode.Latex => LatexExtensions,
         _ => MarkdownExtensions,
     };
 
-    /// <summary>Builds the output of the open document: renders the markdown, compiles the PDF or reloads the deck.</summary>
+    /// <summary>Builds the output of the open document: renders the markdown, compiles the PDF or reloads the deck or the site.</summary>
     private void RefreshOutput()
     {
         switch (CurrentMode)
         {
             case Mode.Latex: Compile(); break;
             case Mode.Slides: ShowDeck(); break;
+            case Mode.Website: ShowSite(); break;
             default: RenderMarkdown(); break;
         }
     }
@@ -153,14 +160,21 @@ public partial class DocumentPane : UserControl
             _workspace = workspace;
             _output = _documentOutput = null;
             CompileButton.Visibility = IsLatex ? Visibility.Visible : Visibility.Collapsed;
-            PaperButton.Visibility = PresentButton.Visibility = CodeToggleButton.Visibility = PreviewToggleButton.Visibility =
-                PreviewBar.Visibility = IsSlides ? Visibility.Visible : Visibility.Collapsed;
+            PaperButton.Visibility = PresentButton.Visibility = PdfButton.Visibility = IsSlides ? Visibility.Visible : Visibility.Collapsed;
+            SiteButton.Visibility = ReloadButton.Visibility = WidthBox.Visibility = BrowserButton.Visibility = PageText.Visibility =
+                IsWebsite ? Visibility.Visible : Visibility.Collapsed;
+            CodeToggleButton.Visibility = PreviewToggleButton.Visibility = PreviewBar.Visibility =
+                HasPage ? Visibility.Visible : Visibility.Collapsed;
+            PageText.Text = "";
+            SelectPreviewWidth(IsWebsite ? workspace.Options.WebsitePreviewWidth : 0);
             UpdateCodeVisibility();
             UpdatePreviewPlacement();
             BuildTree();
             var file = workspace.Options.DocumentFile;
             if (file == null || !File.Exists(file))
-                file = IsSlides ? SlidesProject.FindDeck(workspace, null) : null; // a deck opens on its page
+                file = IsSlides ? SlidesProject.FindDeck(workspace, null)   // a deck opens on its page
+                     : IsWebsite ? WebsiteProject.FindPage(workspace, null) // a site on its home page
+                     : null;
             OpenFile(file);
             StartWatching(workspace.Path);
         }
@@ -496,20 +510,17 @@ public partial class DocumentPane : UserControl
             {
                 Mode.Latex => "LaTeX (*.tex)|*.tex|All files|*.*",
                 Mode.Slides => "Slide deck (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|All files|*.*",
+                Mode.Website => "Web page (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|All files|*.*",
                 _ => "Markdown (*.md)|*.md|All files|*.*",
             },
-            DefaultExt = CurrentMode switch { Mode.Latex => ".tex", Mode.Slides => ".html", _ => ".md" },
-            FileName = CurrentMode switch { Mode.Latex => "main.tex", Mode.Slides => "deck.html", _ => "notes.md" },
+            DefaultExt = CurrentMode switch { Mode.Latex => ".tex", Mode.Slides or Mode.Website => ".html", _ => ".md" },
+            FileName = CurrentMode switch { Mode.Latex => "main.tex", Mode.Slides => "deck.html", Mode.Website => "page.html", _ => "notes.md" },
             OverwritePrompt = false, // an existing file is opened, never emptied
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {
-            if (!File.Exists(dialog.FileName))
-            {
-                bool isTex = Path.GetExtension(dialog.FileName).Equals(".tex", StringComparison.OrdinalIgnoreCase);
-                File.WriteAllText(dialog.FileName, isTex ? NewLatexDocument : NewDeckContent(dialog.FileName));
-            }
+            if (!File.Exists(dialog.FileName)) File.WriteAllText(dialog.FileName, NewFileContent(dialog.FileName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -529,6 +540,7 @@ public partial class DocumentPane : UserControl
             {
                 Mode.Latex => "LaTeX files|*.tex;*.bib;*.sty;*.cls;*.bst|All files|*.*",
                 Mode.Slides => "Deck files|*.html;*.htm;*.css;*.js;*.json|All files|*.*",
+                Mode.Website => "Website files|*.html;*.htm;*.css;*.js;*.mjs;*.ts;*.json;*.xml|All files|*.*",
                 _ => "Markdown and text|*.md;*.markdown;*.mdown;*.txt|All files|*.*",
             },
         };
@@ -974,10 +986,10 @@ public partial class DocumentPane : UserControl
             $"window.presenterSetCurrent && presenterSetCurrent({current})");
     }
 
-    // ---- Slides: show or hide the code and the preview ----
+    // ---- Slides and Website: show or hide the code and the preview ----
 
-    private bool CodeHidden => IsSlides && _workspace?.Options.SlidesCodeHidden == true;
-    private bool PreviewHidden => IsSlides && _workspace?.Options.SlidesPreviewHidden == true && !_presenterMode;
+    private bool CodeHidden => HasPage && _workspace?.Options.SlidesCodeHidden == true;
+    private bool PreviewHidden => HasPage && _workspace?.Options.SlidesPreviewHidden == true && !_presenterMode;
 
     private void CodeToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -1008,15 +1020,143 @@ public partial class DocumentPane : UserControl
         CodeToggleButton.Content = hidden ? "Show code" : "Hide code";
     }
 
-    /// <summary>A new .html file starts as the template deck; other files start empty.</summary>
-    private static string NewDeckContent(string path)
+    /// <summary>
+    /// What a new file starts with: a .tex file as a small document, a .html file as the template
+    /// deck (Slides) or a small page (Website); other files start empty.
+    /// </summary>
+    private string NewFileContent(string path)
     {
-        if (!SlidesProject.IsDeckFile(path)) return "";
+        if (Path.GetExtension(path).Equals(".tex", StringComparison.OrdinalIgnoreCase)) return NewLatexDocument;
+        if (CurrentMode == Mode.Website) return WebsiteProject.NewPageContent(path);
+        if (CurrentMode != Mode.Slides || !SlidesProject.IsDeckFile(path)) return "";
         var template = Path.Combine(SlidesProject.TemplateFolder, "index.html");
         try { return File.Exists(template) ? File.ReadAllText(template) : ""; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return "";
+        }
+    }
+
+    // ---- Website: the site in the preview, its width, and the browser ----
+
+    /// <summary>Runs the site's page in the preview (and the separate window), reloading it when it is already there.</summary>
+    private void ShowSite()
+    {
+        if (_stopped || _workspace is not { } workspace) return;
+        var page = WebsiteProject.FindPage(workspace, _file);
+        if (page == null)
+        {
+            PageText.Text = "";
+            Present(view => view.ShowMessage(
+                "No HTML page in this folder yet. New file… makes one, or Site ▾ › Add the starter files to this folder gives you a small site to start from."));
+            return;
+        }
+        if (workspace.Options.WebsitePageFile != page)
+        {
+            workspace.Options.WebsitePageFile = page;
+            StateChanged?.Invoke();
+        }
+        PageText.Text = DisplayName(page);
+        PageText.ToolTip = page;
+        StatusText.Text = $"Page reloaded {DateTime.Now:T}";
+        Present(view => view.ShowFile(page));
+    }
+
+    private void Reload_Click(object sender, RoutedEventArgs e)
+    {
+        FlushSave();
+        ShowSite();
+    }
+
+    /// <summary>Picks in the width menu the entry for <paramref name="width"/> (0 = full width) and applies it.</summary>
+    private void SelectPreviewWidth(int width)
+    {
+        foreach (ComboBoxItem item in WidthBox.Items)
+        {
+            if (item.Tag is string tag && int.TryParse(tag, out var w) && w == width)
+            {
+                WidthBox.SelectedItem = item; // applies it through the selection event
+                return;
+            }
+        }
+        WidthBox.SelectedIndex = 0;
+    }
+
+    /// <summary>The width the website preview is shown at, in CSS pixels; 0 for the whole pane.</summary>
+    private int PreviewWidth =>
+        IsWebsite && WidthBox.SelectedItem is ComboBoxItem { Tag: string tag } && int.TryParse(tag, out var width) ? width : 0;
+
+    private void WidthBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ApplyPreviewWidth();
+        if (_workspace is not { } workspace || !IsWebsite) return;
+        var width = PreviewWidth;
+        if (workspace.Options.WebsitePreviewWidth == width) return;
+        workspace.Options.WebsitePreviewWidth = width;
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// A narrow preview sits centred in the pane, like a phone held up in front of the page. The
+    /// width is set outright: the browser control has no size of its own, so a centred one with
+    /// only a maximum width would be laid out at zero.
+    /// </summary>
+    private void ApplyPreviewWidth()
+    {
+        var width = PreviewWidth;
+        DockedPreview.Width = width > 0 ? width : double.NaN;
+        DockedPreview.HorizontalAlignment = width > 0 ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+    }
+
+    private void Site_Click(object sender, RoutedEventArgs e)
+    {
+        SiteButton.ContextMenu!.PlacementTarget = SiteButton;
+        SiteButton.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        SiteButton.ContextMenu.IsOpen = true;
+    }
+
+    private void SiteOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        FlushSave();
+        var page = WebsiteProject.FindPage(workspace, _file);
+        if (page == null)
+        {
+            StatusText.Text = "There is no page to open yet.";
+            return;
+        }
+        StatusText.Text = WebsiteProject.OpenInBrowser(page)
+            ? $"{Path.GetFileName(page)} opens in the browser"
+            : "The page could not be opened in the browser.";
+    }
+
+    private void SiteFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(workspace.Path) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            StatusText.Text = "The folder could not be opened: " + ex.Message;
+        }
+    }
+
+    private void SiteScaffold_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        try
+        {
+            var index = WebsiteProject.Scaffold(workspace.Path);
+            RefreshTree();
+            StatusText.Text = "Starter files added";
+            if (_file == null || !WebsiteProject.IsPageFile(_file)) OpenFile(index);
+            else RefreshOutput();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "The starter files could not be copied: " + ex.Message;
         }
     }
 
@@ -1290,6 +1430,7 @@ public partial class DocumentPane : UserControl
         if (_workspace == null) return;
         var build = Path.DirectorySeparatorChar + LatexCompiler.BuildFolderName;
         if (path.Contains(build + Path.DirectorySeparatorChar) || path.EndsWith(build)) return; // the compiler at work
+        if (path.Contains(Path.DirectorySeparatorChar + "node_modules" + Path.DirectorySeparatorChar)) return; // npm at work
 
         if (nameChanged) RestartTreeTimer();
 

@@ -23,6 +23,7 @@ public sealed record WorkspaceTemplate(string Id, string Name, string Descriptio
     public const string MarkdownId = "markdown";
     public const string LatexId = "latex";
     public const string SlidesId = "slides";
+    public const string WebsiteId = "website";
 
     public static IReadOnlyList<WorkspaceTemplate> All { get; } =
     [
@@ -32,6 +33,8 @@ public sealed record WorkspaceTemplate(string Id, string Name, string Descriptio
         new(LatexId, "LaTeX", "A LaTeX editor with a file browser and the compiled PDF, instead of terminals."),
         new(SlidesId, "Slides (Paper)", "An HTML slide deck designed in Paper, with Paper shaders: the editor, the running deck, " +
                                         "a button to open the design in Paper and one to import its slides with Claude."),
+        new(WebsiteId, "Website", "The HTML, CSS and JavaScript of a website: the editor with a file browser and the site running " +
+                                  "under it or in its own window, reloaded after every change, at desktop, tablet or phone width."),
     ];
 }
 
@@ -69,9 +72,15 @@ public sealed class WorkspaceOptions
     /// <summary>Slides template: the HTML file of the deck, when the folder has more than one.</summary>
     public string? SlidesDeckFile { get; set; }
 
-    /// <summary>Slides template: the code editor or the preview is hidden to give the other the whole column.</summary>
+    /// <summary>Slides and Website templates: the code editor or the preview is hidden to give the other the whole column.</summary>
     public bool SlidesCodeHidden { get; set; }
     public bool SlidesPreviewHidden { get; set; }
+
+    /// <summary>Website template: the page shown in the preview while a stylesheet or script is being edited.</summary>
+    public string? WebsitePageFile { get; set; }
+
+    /// <summary>Website template: the width of the preview in CSS pixels (a phone, a tablet), 0 for the whole pane.</summary>
+    public int WebsitePreviewWidth { get; set; }
 
     /// <summary>
     /// Which Claude library item each piece of the folder (CLAUDE.md, .claude/skills/NAME…) was copied
@@ -171,9 +180,10 @@ public sealed class Workspace : INotifyPropertyChanged
     public bool IsSsh => Options.Template == WorkspaceTemplate.SshId;
     public bool IsLatex => Options.Template == WorkspaceTemplate.LatexId;
     public bool IsSlides => Options.Template == WorkspaceTemplate.SlidesId;
+    public bool IsWebsite => Options.Template == WorkspaceTemplate.WebsiteId;
 
     /// <summary>True for the templates that show the document editor instead of terminals.</summary>
-    public bool IsDocument => IsLatex || IsSlides || Options.Template == WorkspaceTemplate.MarkdownId;
+    public bool IsDocument => IsLatex || IsSlides || IsWebsite || Options.Template == WorkspaceTemplate.MarkdownId;
 
     /// <summary>The markdown file that receives this workspace's transcriptions.</summary>
     public string MarkdownPath => System.IO.Path.Combine(Path, Name + ".md");

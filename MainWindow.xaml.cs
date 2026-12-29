@@ -118,13 +118,21 @@ public partial class MainWindow : Window
         {
             workspace = new Workspace(path, new WorkspaceOptions { Template = dialog.SelectedTemplate.Id });
             _workspaces.Add(workspace);
-            // A new slides workspace in a folder without a page gets the deck files to start from.
+            // A new slides or website workspace in a folder without a page gets the files to start from.
             if (workspace.IsSlides && SlidesProject.NeedsScaffold(path))
             {
                 try { SlidesProject.Scaffold(path); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     StatusText.Text = "The deck files could not be copied: " + ex.Message;
+                }
+            }
+            else if (workspace.IsWebsite && WebsiteProject.NeedsScaffold(path))
+            {
+                try { WebsiteProject.Scaffold(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    StatusText.Text = "The starter files could not be copied: " + ex.Message;
                 }
             }
         }
@@ -348,7 +356,7 @@ public partial class MainWindow : Window
                                      "Its files are untouched. Press ▶ Start to work in it.";
         LoadingOverlay.Visibility = workspace?.State == WorkspaceState.Starting ? Visibility.Visible : Visibility.Collapsed;
 
-        // Markdown and LaTeX workspaces replace the terminals with the document editor.
+        // Markdown, LaTeX, Slides and Website workspaces replace the terminals with the document editor.
         bool isDocument = workspace?.IsDocument == true;
         TerminalColumn.Visibility = isDocument || stopped ? Visibility.Collapsed : Visibility.Visible;
         DocPane.Visibility = isDocument ? Visibility.Visible : Visibility.Collapsed;
