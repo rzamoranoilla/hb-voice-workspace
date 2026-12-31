@@ -1,0 +1,301 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>3D model</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #161616; color: #ddd; overflow: hidden;
+                 font: 12px "Segoe UI", system-ui, sans-serif; user-select: none; }
+    canvas { display: block; }
+    #info { position: absolute; left: 10px; top: 8px; line-height: 1.5; pointer-events: none; text-shadow: 0 1px 2px #000; }
+    #info b { font-weight: 600; color: #fff; }
+    #dims { color: #bbb; }
+    #bar { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+    #bar button { background: #262626; color: #ddd; border: 1px solid #3a3a3a; border-radius: 4px; padding: 3px 8px;
+                  font: 11px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+    #bar button:hover { background: #333; }
+    #bar button.on { background: #2f5a37; border-color: #46A758; color: #fff; }
+    #message { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+               text-align: center; padding: 30px; color: #999; font-size: 13px; }
+    #axes { position: absolute; left: 8px; bottom: 8px; width: 86px; height: 86px; pointer-events: none; }
+  </style>
+  <script>
+    window.__errors = [];
+    addEventListener("error", e => __errors.push(String(e.message || e)));
+    addEventListener("unhandledrejection", e => __errors.push("rejection: " + (e.reason && e.reason.message || e.reason)));
+  </script>
+  <script type="importmap">
+    { "imports": { "three": "./three/three.module.js", "three/addons/": "./three/" } }
+  </script>
+</head>
+<body>
+  <div id="info"><b id="name"></b><br><span id="dims"></span></div>
+  <canvas id="axes"></canvas>
+  <div id="bar">
+    <button data-view="iso" title="Isometric view (0)">Iso</button>
+    <button data-view="top" title="From above (7)">Top</button>
+    <button data-view="front" title="From the front (1)">Front</button>
+    <button data-view="right" title="From the right (3)">Right</button>
+    <button id="fit" title="Fit the model in the view (F)">Fit</button>
+    <button id="wire" title="Wireframe (W)">Wire</button>
+    <button id="edges" class="on" title="Draw the edges between faces (E)">Edges</button>
+    <button id="grid" class="on" title="The millimetre grid (G)">Grid</button>
+  </div>
+  <div id="message"></div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+
+    const params = new URLSearchParams(location.search);
+    const modelUrl = params.get('model') || '';
+    const modelName = params.get('name') || modelUrl.split('/').pop() || '';
+    const modelKey = modelUrl.replace(/[?&]t=\d+/, ''); // the same file across rebuilds
+    document.getElementById('name').textContent = modelName;
+    document.title = modelName ? modelName + ' — 3D model' : '3D model';
+
+    // What the app (and its tests) read about the model shown
+    window.hbModel = { loaded: false, triangles: 0, size: [0, 0, 0], error: null, name: modelName };
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.insertBefore(renderer.domElement, document.getElementById('info'));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x161616);
+    // OpenSCAD and printers have Z up
+    const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 10000);
+    camera.up.set(0, 0, 1);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.12;
+    controls.screenSpacePanning = true;
+    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x303030, 1.1));
+    const key = new THREE.DirectionalLight(0xffffff, 1.6);
+    key.position.set(1, -1.2, 1.6);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0x9fb4ff, 0.5);
+    fill.position.set(-1.5, 1, 0.6);
+    scene.add(fill);
+
+    const material = new THREE.MeshStandardMaterial({ color: 0xe8c547, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
+    const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x3a3100, transparent: true, opacity: 0.55 });
+    const wireMaterial = new THREE.MeshBasicMaterial({ color: 0xe8c547, wireframe: true });
+
+    let mesh = null, edges = null, grid = null, axes = null;
+    const state = { wire: false, edges: true, grid: true };
+
+    function setMessage(text) {
+      const box = document.getElementById('message');
+      box.textContent = text || '';
+      box.style.display = text ? 'flex' : 'none';
+    }
+
+    // A grid in the XY plane under the model: 1 mm lines for small parts, 10 mm for larger, with a stronger line every tenth
+    function makeGrid(size) {
+      const span = Math.max(size.x, size.y, size.z, 10);
+      const step = span <= 30 ? 1 : span <= 300 ? 10 : 100;
+      const divisions = Math.ceil(span * 1.6 / step / 10) * 10;
+      const extent = divisions * step;
+      const g = new THREE.GridHelper(extent, divisions, 0x3c3c3c, 0x262626);
+      g.rotation.x = Math.PI / 2;
+      g.material.transparent = true;
+      g.material.opacity = 0.9;
+      g.userData.step = step;
+      return g;
+    }
+
+    function clearModel() {
+      if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; }
+      if (edges) { scene.remove(edges); edges.geometry.dispose(); edges = null; }
+      if (grid) { scene.remove(grid); grid.geometry.dispose(); grid = null; }
+      if (axes) { scene.remove(axes); axes = null; }
+    }
+
+    function showGeometry(geometry) {
+      clearModel();
+      geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox;
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      mesh = new THREE.Mesh(geometry, state.wire ? wireMaterial : material);
+      scene.add(mesh);
+      edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 28), edgeMaterial);
+      edges.visible = state.edges;
+      scene.add(edges);
+      grid = makeGrid(size);
+      grid.position.z = Math.min(0, box.min.z) - 0.01;
+      grid.visible = state.grid;
+      scene.add(grid);
+      axes = new THREE.AxesHelper(Math.max(size.x, size.y, size.z) * 0.3 || 10);
+      axes.position.copy(grid.position);
+      scene.add(axes);
+
+      const triangles = (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
+      const mm = v => (Math.round(v * 100) / 100).toString();
+      document.getElementById('dims').textContent =
+        `${mm(size.x)} × ${mm(size.y)} × ${mm(size.z)} mm · ${triangles.toLocaleString()} triangles · grid ${grid.userData.step} mm`;
+      window.hbModel = { loaded: true, triangles, size: [size.x, size.y, size.z], error: null, name: modelName };
+      if (!restoreCamera()) fitView('iso');
+      setMessage('');
+    }
+
+    // ---- Camera: fit, standard views, and the place kept across rebuilds of the same model ----
+    function bounds() {
+      if (!mesh) return { center: new THREE.Vector3(), radius: 50 };
+      const box = mesh.geometry.boundingBox;
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      const radius = box.min.distanceTo(box.max) / 2 || 1;
+      return { center, radius };
+    }
+
+    function fitView(view) {
+      const { center, radius } = bounds();
+      // The sphere around the model fills the smaller side of the view, with a little room
+      const fov = THREE.MathUtils.degToRad(camera.fov / 2);
+      const horizontal = Math.atan(Math.tan(fov) * camera.aspect);
+      const distance = radius / Math.sin(Math.min(fov, horizontal)) * 1.05;
+      const dir = { iso: new THREE.Vector3(1, -1, 0.8), top: new THREE.Vector3(0, -0.0001, 1),
+                    front: new THREE.Vector3(0, -1, 0.0001), right: new THREE.Vector3(1, 0, 0.0001) }[view] || camera.position.clone().sub(controls.target);
+      dir.normalize();
+      camera.position.copy(center).addScaledVector(dir, distance);
+      camera.near = Math.max(distance / 1000, 0.01);
+      camera.far = distance * 20 + radius * 10;
+      camera.updateProjectionMatrix();
+      controls.target.copy(center);
+      controls.update();
+    }
+
+    function saveCamera() {
+      if (!modelKey) return;
+      try {
+        sessionStorage.setItem('hb-cad-camera:' + modelKey, JSON.stringify({
+          p: camera.position.toArray(), t: controls.target.toArray(), near: camera.near, far: camera.far }));
+      } catch { }
+    }
+
+    function restoreCamera() {
+      if (!modelKey) return false;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('hb-cad-camera:' + modelKey) || 'null');
+        if (!saved) return false;
+        camera.position.fromArray(saved.p);
+        controls.target.fromArray(saved.t);
+        camera.near = saved.near; camera.far = saved.far;
+        camera.updateProjectionMatrix();
+        controls.update();
+        return true;
+      } catch { return false; }
+    }
+    controls.addEventListener('end', saveCamera);
+
+    // ---- Toggles ----
+    function applyState() {
+      if (mesh) mesh.material = state.wire ? wireMaterial : material;
+      if (edges) edges.visible = state.edges && !state.wire;
+      if (grid) grid.visible = state.grid;
+      if (axes) axes.visible = state.grid;
+      document.getElementById('wire').classList.toggle('on', state.wire);
+      document.getElementById('edges').classList.toggle('on', state.edges);
+      document.getElementById('grid').classList.toggle('on', state.grid);
+      try { sessionStorage.setItem('hb-cad-state', JSON.stringify(state)); } catch { }
+    }
+    try { Object.assign(state, JSON.parse(sessionStorage.getItem('hb-cad-state') || '{}')); } catch { }
+    applyState();
+
+    document.getElementById('wire').onclick = () => { state.wire = !state.wire; applyState(); };
+    document.getElementById('edges').onclick = () => { state.edges = !state.edges; applyState(); };
+    document.getElementById('grid').onclick = () => { state.grid = !state.grid; applyState(); };
+    document.getElementById('fit').onclick = () => fitView(null);
+    for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => fitView(b.dataset.view);
+    addEventListener('keydown', e => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'f') fitView(null);
+      else if (k === '0') fitView('iso');
+      else if (k === '7') fitView('top');
+      else if (k === '1') fitView('front');
+      else if (k === '3') fitView('right');
+      else if (k === 'w') { state.wire = !state.wire; applyState(); }
+      else if (k === 'e') { state.edges = !state.edges; applyState(); }
+      else if (k === 'g') { state.grid = !state.grid; applyState(); }
+      else return;
+      e.preventDefault();
+    });
+
+    // ---- The small axes in the corner, turning with the view ----
+    const axesCanvas = document.getElementById('axes');
+    const axesRenderer = new THREE.WebGLRenderer({ canvas: axesCanvas, alpha: true, antialias: true });
+    axesRenderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    axesRenderer.setSize(86, 86);
+    const axesScene = new THREE.Scene();
+    const axesCamera = new THREE.PerspectiveCamera(40, 1, 0.1, 10);
+    axesCamera.up.set(0, 0, 1);
+    axesScene.add(new THREE.AxesHelper(1));
+    const label = (text, color, pos) => {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.font = 'bold 40px "Segoe UI", sans-serif'; ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 32, 34);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+      sprite.position.copy(pos); sprite.scale.setScalar(0.5);
+      axesScene.add(sprite);
+    };
+    label('X', '#ff6b6b', new THREE.Vector3(1.25, 0, 0));
+    label('Y', '#6bff8a', new THREE.Vector3(0, 1.25, 0));
+    label('Z', '#6b9bff', new THREE.Vector3(0, 0, 1.25));
+
+    // ---- Loading ----
+    function load() {
+      if (!modelUrl) { setMessage('No model to show.'); return; }
+      setMessage('Loading ' + modelName + '…');
+      const isObj = /\.obj(\?|$)/i.test(modelUrl.split('&')[0]);
+      const onError = err => {
+        const text = 'The model could not be loaded: ' + (err && err.message ? err.message : err);
+        window.hbModel = { loaded: false, triangles: 0, size: [0, 0, 0], error: text, name: modelName };
+        setMessage(text);
+      };
+      if (isObj) {
+        new OBJLoader().load(modelUrl, group => {
+          const geometries = [];
+          group.traverse(o => { if (o.isMesh) geometries.push(o.geometry.index ? o.geometry.toNonIndexed() : o.geometry); });
+          if (geometries.length === 0) return onError('no faces in the file');
+          let merged = geometries[0];
+          if (geometries.length > 1) {
+            const positions = [];
+            for (const g of geometries) positions.push(...g.attributes.position.array);
+            merged = new THREE.BufferGeometry();
+            merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          }
+          showGeometry(merged);
+        }, undefined, onError);
+      } else {
+        new STLLoader().load(modelUrl, showGeometry, undefined, onError);
+      }
+    }
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+      axesCamera.position.copy(camera.position).sub(controls.target).normalize().multiplyScalar(4.6);
+      axesCamera.lookAt(0, 0, 0);
+      axesRenderer.render(axesScene, axesCamera);
+    }
+    load();
+    animate();
+  </script>
+</body>
+</html>

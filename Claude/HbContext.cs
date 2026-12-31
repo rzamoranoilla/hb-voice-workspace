@@ -120,6 +120,20 @@ public static class HbContext
             "- The work area is the editor of a website (HTML, CSS, JavaScript) with the site running under it, reloaded after each saved " +
             "change, at full, laptop, tablet or phone width. The page shown is the HTML file open in the editor, or the last page shown " +
             "while a stylesheet or script is open. Files you write here show in the preview at once; changes under node_modules are ignored.\n",
+        WorkspaceTemplate.CadId =>
+            "- The work area is the editor of parametric CAD models written in **OpenSCAD** (`.scad` files, millimetres, Z up) with the " +
+            "model turning in 3D under it, rebuilt after each saved change (OpenSCAD is installed; HB runs `openscad -o .cad-build\\<name>.stl`; " +
+            "errors show under the editor, warnings in the status line). The models are for 3D printing and for cases and devices: write " +
+            "them parametric (named parameters at the top, `$fn` for smoothness, print tolerances such as 0.2–0.3 mm of play), and keep " +
+            "the walls, floors and lips printable. `main.scad` is the main model; the Model ▾ button exports it as STL, 3MF, OBJ or OFF " +
+            "into the folder (OpenSCAD cannot write STEP; for Onshape, import the STL or 3MF, or rebuild the part there). Never edit " +
+            "the `.cad-build` folder. An STL or OBJ clicked in the file browser is shown in the viewer too.\n" +
+            "- **OpenGL**: `view_opengl.py` in the folder is a native OpenGL viewer (Python, pyglet, numpy; GLSL 3.30 shaders with " +
+            "lighting and triplanar textures) that the Run ▾ button starts with the compiled mesh: `py view_opengl.py .cad-build\\main.stl`. " +
+            "When the user asks for renders, materials, textures, animations or any OpenGL program for a model, start from that script or " +
+            "write a new one beside it, and run it with `py` (the Python launcher; `python` alone is the Store alias and does not work). " +
+            "`--snapshot out.png` renders one frame to a file: use it to check your work and show the result with `hb open out.png`. " +
+            "Its libraries are installed with `py -m pip install pyglet numpy` (also in the Run ▾ menu).\n",
         WorkspaceTemplate.SshId =>
             "- The work area is a set of PowerShell terminals; this workspace also has a connection bar to log in to another device over " +
             "SSH, and an SFTP window to move files to and from it.\n",

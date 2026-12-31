@@ -24,6 +24,7 @@ public sealed record WorkspaceTemplate(string Id, string Name, string Descriptio
     public const string LatexId = "latex";
     public const string SlidesId = "slides";
     public const string WebsiteId = "website";
+    public const string CadId = "cad";
 
     public static IReadOnlyList<WorkspaceTemplate> All { get; } =
     [
@@ -35,6 +36,9 @@ public sealed record WorkspaceTemplate(string Id, string Name, string Descriptio
                                         "a button to open the design in Paper and one to import its slides with Claude."),
         new(WebsiteId, "Website", "The HTML, CSS and JavaScript of a website: the editor with a file browser and the site running " +
                                   "under it or in its own window, reloaded after every change, at desktop, tablet or phone width."),
+        new(CadId, "3D design (OpenSCAD)", "Parametric CAD models written in OpenSCAD, for 3D printing: the editor with a file browser and " +
+                              "the model turning in 3D under it or in its own window, rebuilt after every change; exports STL and 3MF, " +
+                              "and runs the OpenGL programs written for the model."),
     ];
 }
 
@@ -81,6 +85,9 @@ public sealed class WorkspaceOptions
 
     /// <summary>Website template: the width of the preview in CSS pixels (a phone, a tablet), 0 for the whole pane.</summary>
     public int WebsitePreviewWidth { get; set; }
+
+    /// <summary>3D design template: the model shown in the viewer while a script or a note is being edited.</summary>
+    public string? CadModelFile { get; set; }
 
     /// <summary>
     /// Which Claude library item each piece of the folder (CLAUDE.md, .claude/skills/NAME…) was copied
@@ -181,9 +188,10 @@ public sealed class Workspace : INotifyPropertyChanged
     public bool IsLatex => Options.Template == WorkspaceTemplate.LatexId;
     public bool IsSlides => Options.Template == WorkspaceTemplate.SlidesId;
     public bool IsWebsite => Options.Template == WorkspaceTemplate.WebsiteId;
+    public bool IsCad => Options.Template == WorkspaceTemplate.CadId;
 
     /// <summary>True for the templates that show the document editor instead of terminals.</summary>
-    public bool IsDocument => IsLatex || IsSlides || IsWebsite || Options.Template == WorkspaceTemplate.MarkdownId;
+    public bool IsDocument => IsLatex || IsSlides || IsWebsite || IsCad || Options.Template == WorkspaceTemplate.MarkdownId;
 
     /// <summary>The markdown file that receives this workspace's transcriptions.</summary>
     public string MarkdownPath => System.IO.Path.Combine(Path, Name + ".md");

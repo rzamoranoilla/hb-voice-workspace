@@ -96,6 +96,41 @@
                     </ContextMenu>
                 </Button.ContextMenu>
             </Button>
+            <!-- 3D design template -->
+            <Button x:Name="ModelButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="Model ▾" Click="Model_Click" Visibility="Collapsed"
+                    ToolTip="The model: export it for printing, save a picture, open it in OpenSCAD">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Export the model…" Click="ModelExport_Click"
+                                  ToolTip="Writes the model as STL, 3MF, OBJ, OFF or CSG into the folder, for the slicer or another program" />
+                        <MenuItem Header="Save a picture of the view…" Click="ModelPicture_Click"
+                                  ToolTip="Saves what the 3D view shows as a PNG" />
+                        <MenuItem Header="Open the model in OpenSCAD" Click="ModelOpenScad_Click"
+                                  ToolTip="Opens the model in the OpenSCAD application, with its customizer and console" />
+                        <Separator />
+                        <MenuItem Header="Open the folder" Click="SiteFolder_Click"
+                                  ToolTip="Shows the files of the design in Windows Explorer" />
+                        <MenuItem Header="Add the starter files to this folder" Click="ModelScaffold_Click"
+                                  ToolTip="Puts main.scad (a parametric case) and view_opengl.py (an OpenGL viewer) into the folder; files already there are kept" />
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
+            <Button x:Name="RunButton" DockPanel.Dock="Right" FontSize="11" Padding="8,3" Margin="0,0,8,0"
+                    VerticalAlignment="Center" Content="Run ▾" Click="Run_Click" Visibility="Collapsed"
+                    ToolTip="Run a program of this folder with the model's mesh, in the terminal: the OpenGL viewer, a script of yours">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem x:Name="RunFileItem" Header="Run the open file with the model" Click="RunFile_Click"
+                                  ToolTip="Runs the file open in the editor (.py, .ps1, .js, .exe) with the path of the compiled mesh as its argument" />
+                        <MenuItem Header="Show the model in the OpenGL viewer" Click="RunOpenGl_Click"
+                                  ToolTip="Runs view_opengl.py with the compiled mesh: a native OpenGL window with lights and materials" />
+                        <Separator />
+                        <MenuItem Header="Install the OpenGL viewer's libraries (pyglet, numpy)" Click="RunInstall_Click"
+                                  ToolTip="Runs py -m pip install pyglet numpy in the terminal; needed once before the viewer runs" />
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
             <ToggleButton x:Name="GrammarToggle" DockPanel.Dock="Right" Style="{StaticResource Switch}"
                           Content="Grammarly" Margin="0,0,14,0" VerticalAlignment="Center"
                           Checked="GrammarToggle_Changed" Unchecked="GrammarToggle_Changed"

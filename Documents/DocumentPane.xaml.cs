@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,9 +27,10 @@ public partial class DocumentPane : UserControl
     private static readonly string[] LatexExtensions = [".tex", ".bib", ".sty", ".cls", ".bst", ".txt"];
     private static readonly string[] SlidesExtensions = [".html", ".htm", ".css", ".js", ".json"]; // not .md: the transcript must not reload the deck
     private static readonly string[] WebsiteExtensions = [".html", ".htm", ".css", ".js", ".mjs", ".ts", ".json", ".xml", ".txt"];
+    private static readonly string[] CadExtensions = [".scad", ".py", ".dxf", ".csv", ".json", ".txt"]; // meshes are shown, not edited
 
     /// <summary>What the editor is for; decided by the workspace's template.</summary>
-    private enum Mode { Markdown, Latex, Slides, Website }
+    private enum Mode { Markdown, Latex, Slides, Website, Cad }
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico", ".avif"];
     private static readonly MarkdownPipeline Pipeline =
         new MarkdownPipelineBuilder().UseAdvancedExtensions().Use<DisplayMathExtension>().Build();
@@ -37,7 +39,7 @@ public partial class DocumentPane : UserControl
         "\\documentclass{article}\r\n\\usepackage[utf8]{inputenc}\r\n\r\n\\title{Title}\r\n\\author{}\r\n\r\n" +
         "\\begin{document}\r\n\\maketitle\r\n\r\nStart writing here.\r\n\r\n\\end{document}\r\n";
 
-    private enum FileKind { Folder, Document, Image, Pdf, Other }
+    private enum FileKind { Folder, Document, Image, Pdf, Model, Other }
 
     private sealed record FileNode(string Path, FileKind Kind);
 
@@ -91,7 +93,7 @@ public partial class DocumentPane : UserControl
         _stopped = stopped;
         Editor.IsReadOnly = stopped;
         NewFileButton.IsEnabled = CompileButton.IsEnabled = PopOutButton.IsEnabled = TerminalButton.IsEnabled =
-            PresentButton.IsEnabled = PdfButton.IsEnabled = ReloadButton.IsEnabled = !stopped;
+            PresentButton.IsEnabled = PdfButton.IsEnabled = ReloadButton.IsEnabled = ModelButton.IsEnabled = RunButton.IsEnabled = !stopped;
         if (stopped)
         {
             FlushSave();
@@ -132,14 +134,16 @@ public partial class DocumentPane : UserControl
     private bool IsLatex => _workspace?.IsLatex == true;
     private bool IsSlides => _workspace?.IsSlides == true;
     private bool IsWebsite => _workspace?.IsWebsite == true;
-    private Mode CurrentMode => IsWebsite ? Mode.Website : IsSlides ? Mode.Slides : IsLatex ? Mode.Latex : Mode.Markdown;
+    private bool IsCad => _workspace?.IsCad == true;
+    private Mode CurrentMode => IsCad ? Mode.Cad : IsWebsite ? Mode.Website : IsSlides ? Mode.Slides : IsLatex ? Mode.Latex : Mode.Markdown;
 
     /// <summary>The templates whose output is a running page: the code and the preview can each be hidden.</summary>
-    private bool HasPage => IsSlides || IsWebsite;
+    private bool HasPage => IsSlides || IsWebsite || IsCad;
 
     /// <summary>The files that are edited here and whose change on disk rebuilds the output.</summary>
     private string[] DocumentExtensions => CurrentMode switch
     {
+        Mode.Cad => CadExtensions,
         Mode.Website => WebsiteExtensions,
         Mode.Slides => SlidesExtensions,
         Mode.Latex => LatexExtensions,
@@ -173,6 +177,7 @@ public partial class DocumentPane : UserControl
     {
         if (IsMarkdownFile) { RenderMarkdown(); return; }
         if (HasExtension(_file, ".tex")) { Compile(); return; }
+        if (HasExtension(_file, ".scad")) { ShowModel(); return; }
         if (HasExtension(_file, ".html", ".htm") && CurrentMode is Mode.Markdown or Mode.Latex)
         {
             var page = _file!;
@@ -184,6 +189,7 @@ public partial class DocumentPane : UserControl
             case Mode.Latex: Compile(); break;
             case Mode.Slides: ShowDeck(); break;
             case Mode.Website: ShowSite(); break;
+            case Mode.Cad: ShowModel(); break;
             default:
                 if (_file == null || HasExtension(_file, MarkdownExtensions)) RenderMarkdown();
                 else ShowPlainText();
@@ -208,10 +214,15 @@ public partial class DocumentPane : UserControl
             ClosePresentation();
             _workspace = workspace;
             _output = _documentOutput = null;
-            CompileButton.Visibility = IsLatex ? Visibility.Visible : Visibility.Collapsed;
+            CompileButton.Visibility = IsLatex || IsCad ? Visibility.Visible : Visibility.Collapsed;
+            CompileButton.Content = IsCad ? "Render" : "Compile";
+            CompileButton.ToolTip = IsCad ? "Build the model now (it is also rebuilt automatically after each change)"
+                                          : "Build the PDF now (it is also built automatically after each change)";
+            ModelButton.Visibility = RunButton.Visibility = IsCad ? Visibility.Visible : Visibility.Collapsed;
             PaperButton.Visibility = PresentButton.Visibility = PdfButton.Visibility = IsSlides ? Visibility.Visible : Visibility.Collapsed;
-            SiteButton.Visibility = ReloadButton.Visibility = WidthBox.Visibility = BrowserButton.Visibility = PageText.Visibility =
+            SiteButton.Visibility = ReloadButton.Visibility = WidthBox.Visibility = BrowserButton.Visibility =
                 IsWebsite ? Visibility.Visible : Visibility.Collapsed;
+            PageText.Visibility = IsWebsite || IsCad ? Visibility.Visible : Visibility.Collapsed;
             CodeToggleButton.Visibility = PreviewToggleButton.Visibility = PreviewBar.Visibility =
                 HasPage ? Visibility.Visible : Visibility.Collapsed;
             PageText.Text = "";
@@ -223,6 +234,7 @@ public partial class DocumentPane : UserControl
             if (file == null || !File.Exists(file))
                 file = IsSlides ? SlidesProject.FindDeck(workspace, null)   // a deck opens on its page
                      : IsWebsite ? WebsiteProject.FindPage(workspace, null) // a site on its home page
+                     : IsCad ? CadProject.FindModel(workspace, null)        // a design on its main model
                      : null;
             OpenFile(file);
             StartWatching(workspace.Path);
@@ -560,10 +572,11 @@ public partial class DocumentPane : UserControl
                 Mode.Latex => "LaTeX (*.tex)|*.tex|Markdown note (*.md)|*.md|All files|*.*",
                 Mode.Slides => "Slide deck (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|Markdown note (*.md)|*.md|All files|*.*",
                 Mode.Website => "Web page (*.html)|*.html|Stylesheet (*.css)|*.css|Script (*.js)|*.js|Markdown note (*.md)|*.md|All files|*.*",
+                Mode.Cad => "OpenSCAD model (*.scad)|*.scad|Python script (*.py)|*.py|Markdown note (*.md)|*.md|All files|*.*",
                 _ => "Markdown (*.md)|*.md|All files|*.*",
             },
-            DefaultExt = CurrentMode switch { Mode.Latex => ".tex", Mode.Slides or Mode.Website => ".html", _ => ".md" },
-            FileName = CurrentMode switch { Mode.Latex => "main.tex", Mode.Slides => "deck.html", Mode.Website => "page.html", _ => "notes.md" },
+            DefaultExt = CurrentMode switch { Mode.Latex => ".tex", Mode.Slides or Mode.Website => ".html", Mode.Cad => ".scad", _ => ".md" },
+            FileName = CurrentMode switch { Mode.Latex => "main.tex", Mode.Slides => "deck.html", Mode.Website => "page.html", Mode.Cad => "part.scad", _ => "notes.md" },
             OverwritePrompt = false, // an existing file is opened, never emptied
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
@@ -590,6 +603,7 @@ public partial class DocumentPane : UserControl
                 Mode.Latex => "LaTeX files|*.tex;*.bib;*.sty;*.cls;*.bst|Markdown and text|*.md;*.markdown;*.txt|All files|*.*",
                 Mode.Slides => "Deck files|*.html;*.htm;*.css;*.js;*.json|Markdown and text|*.md;*.markdown;*.txt|All files|*.*",
                 Mode.Website => "Website files|*.html;*.htm;*.css;*.js;*.mjs;*.ts;*.json;*.xml|Markdown and text|*.md;*.markdown;*.txt|All files|*.*",
+                Mode.Cad => "3D design files|*.scad;*.py;*.stl;*.obj;*.csv;*.json|Markdown and text|*.md;*.markdown;*.txt|All files|*.*",
                 _ => "Markdown and text|*.md;*.markdown;*.mdown;*.txt|All files|*.*",
             },
         };
@@ -729,6 +743,7 @@ public partial class DocumentPane : UserControl
     {
         if (DocumentExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase) ||
             EditableExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Document;
+        if (CadProject.IsMeshFile(file.Name)) return FileKind.Model;
         if (ImageExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) return FileKind.Image;
         if (file.Extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return FileKind.Pdf;
         return FileKind.Other;
@@ -783,6 +798,10 @@ public partial class DocumentPane : UserControl
             case FileKind.Pdf:
                 StatusText.Text = $"Showing {Path.GetFileName(node.Path)}";
                 ShowPdf(node.Path, isDocumentOutput: false);
+                break;
+            case FileKind.Model:
+                StatusText.Text = $"Showing {Path.GetFileName(node.Path)}";
+                ShowMesh(node.Path, Path.GetFileName(node.Path), isDocumentOutput: false);
                 break;
             default:
                 StatusText.Text = $"Double-click to open {Path.GetFileName(node.Path)} with Windows";
@@ -884,7 +903,8 @@ public partial class DocumentPane : UserControl
     private void Compile_Click(object sender, RoutedEventArgs e)
     {
         FlushSave();
-        Compile();
+        if (IsCad) ShowModel();
+        else Compile();
     }
 
     /// <summary>Builds the PDF of the main LaTeX file; changes made meanwhile trigger another build.</summary>
@@ -1078,6 +1098,7 @@ public partial class DocumentPane : UserControl
     private string NewFileContent(string path)
     {
         if (Path.GetExtension(path).Equals(".tex", StringComparison.OrdinalIgnoreCase)) return NewLatexDocument;
+        if (CadProject.IsModelFile(path)) return CadProject.NewModelContent(path);
         if (CurrentMode == Mode.Website) return WebsiteProject.NewPageContent(path);
         if (CurrentMode != Mode.Slides || !SlidesProject.IsDeckFile(path)) return "";
         var template = Path.Combine(SlidesProject.TemplateFolder, "index.html");
@@ -1087,6 +1108,251 @@ public partial class DocumentPane : UserControl
             return "";
         }
     }
+
+    // ---- 3D design: the model compiled with OpenSCAD and shown in the 3D viewer ----
+
+    private const string ViewerPage = "https://hb.assets/cad-viewer.html";
+    private string? _lastExport;
+    private DateTime _lastExportTime;
+
+    /// <summary>Builds the model with OpenSCAD and shows the mesh; changes made meanwhile trigger another build.</summary>
+    private async void ShowModel()
+    {
+        if (_stopped || _workspace is not { } workspace) return;
+        if (_compiling)
+        {
+            _compileAgain = true;
+            return;
+        }
+        var model = CadProject.FindModel(workspace, _file);
+        if (model == null)
+        {
+            PageText.Text = "";
+            Present(view => view.ShowMessage(
+                "No OpenSCAD model in this folder yet. New file… makes one, or Model ▾ › Add the starter files to this folder gives you a case to start from."));
+            return;
+        }
+        if (workspace.Options.CadModelFile != model)
+        {
+            workspace.Options.CadModelFile = model;
+            StateChanged?.Invoke();
+        }
+
+        _compiling = true;
+        StatusText.Text = $"Building {Path.GetFileName(model)}…";
+        if (_output == null) Present(view => view.ShowMessage("Building the model…"));
+        var result = await CadProject.CompileAsync(model);
+        _compiling = false;
+
+        if (_workspace == workspace)
+        {
+            var warnings = result.Warnings.Length == 0 ? 0 : result.Warnings.Split('\n').Length;
+            if (result.Success)
+            {
+                ErrorBox.Text = result.Warnings;
+                ErrorBox.Visibility = warnings > 0 ? Visibility.Visible : Visibility.Collapsed;
+                StatusText.Text = $"Model rebuilt {DateTime.Now:T}" + (warnings > 0 ? $" · {warnings} warning{(warnings > 1 ? "s" : "")}" : "");
+                ShowMesh(result.OutputPath!, DisplayName(model));
+            }
+            else
+            {
+                ErrorBox.Text = result.Errors + (warnings > 0 ? Environment.NewLine + result.Warnings : "");
+                ErrorBox.Visibility = Visibility.Visible;
+                StatusText.Text = "The model could not be built";
+            }
+        }
+
+        if (_compileAgain)
+        {
+            _compileAgain = false;
+            ShowModel();
+        }
+    }
+
+    /// <summary>Shows a mesh in the 3D viewer page, which keeps its camera across rebuilds of the same file.</summary>
+    private void ShowMesh(string meshPath, string name, bool isDocumentOutput = true)
+    {
+        // A fresh query each time: the mesh was just written and the browser must not serve its cache.
+        var meshUrl = PreviewView.UrlOf(meshPath) + "?t=" + DateTime.UtcNow.Ticks;
+        var url = $"{ViewerPage}?model={Uri.EscapeDataString(meshUrl)}&name={Uri.EscapeDataString(name)}";
+        PageText.Text = name;
+        PageText.ToolTip = meshPath;
+        var folder = Path.GetDirectoryName(meshPath);
+        Present(view => view.ShowPage(url, folder), isDocumentOutput);
+    }
+
+    private void Model_Click(object sender, RoutedEventArgs e)
+    {
+        ModelButton.ContextMenu!.PlacementTarget = ModelButton;
+        ModelButton.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        ModelButton.ContextMenu.IsOpen = true;
+    }
+
+    private async void ModelExport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        FlushSave();
+        var model = CadProject.FindModel(workspace, _file);
+        if (model == null)
+        {
+            StatusText.Text = "There is no model to export yet.";
+            return;
+        }
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export the model",
+            InitialDirectory = Path.GetDirectoryName(model),
+            Filter = CadProject.ExportFilter,
+            DefaultExt = ".stl",
+            FileName = Path.GetFileNameWithoutExtension(model) + ".stl",
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        var target = dialog.FileName;
+        _lastExport = target;
+        _lastExportTime = DateTime.UtcNow;
+        StatusText.Text = $"Exporting {Path.GetFileName(target)}…";
+        var result = await CadProject.ExportAsync(model, target);
+        _lastExportTime = DateTime.UtcNow;
+        if (result.Success)
+        {
+            StatusText.Text = $"Exported {Path.GetFileName(target)}";
+            RefreshTree();
+        }
+        else
+        {
+            ErrorBox.Text = result.Errors;
+            ErrorBox.Visibility = Visibility.Visible;
+            StatusText.Text = "The export failed";
+        }
+    }
+
+    private async void ModelPicture_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        var view = _window?.View ?? DockedPreview;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Save a picture of the view",
+            InitialDirectory = workspace.Path,
+            Filter = "PNG picture (*.png)|*.png",
+            DefaultExt = ".png",
+            FileName = Path.GetFileNameWithoutExtension(CadProject.FindModel(workspace, _file) ?? "model") + ".png",
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        var json = await view.DevToolsAsync("Page.captureScreenshot", "{\"format\":\"png\"}");
+        try
+        {
+            var data = json == null ? null : JsonDocument.Parse(json).RootElement.GetProperty("data").GetString();
+            if (data == null)
+            {
+                StatusText.Text = "The picture could not be taken.";
+                return;
+            }
+            File.WriteAllBytes(dialog.FileName, Convert.FromBase64String(data));
+            StatusText.Text = $"Saved {Path.GetFileName(dialog.FileName)}";
+            RefreshTree();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or KeyNotFoundException)
+        {
+            StatusText.Text = "The picture could not be saved: " + ex.Message;
+        }
+    }
+
+    private void ModelOpenScad_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        FlushSave();
+        var model = CadProject.FindModel(workspace, _file);
+        if (model == null)
+        {
+            StatusText.Text = "There is no model to open yet.";
+            return;
+        }
+        StatusText.Text = CadProject.OpenInOpenScad(model)
+            ? $"{Path.GetFileName(model)} opens in OpenSCAD"
+            : "OpenSCAD was not found. Install it with: winget install OpenSCAD.OpenSCAD.Nightly";
+    }
+
+    private void ModelScaffold_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        try
+        {
+            var main = CadProject.Scaffold(workspace.Path);
+            RefreshTree();
+            StatusText.Text = "Starter files added";
+            if (_file == null || !CadProject.IsModelFile(_file)) OpenFile(main);
+            else RefreshOutput();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "The starter files could not be copied: " + ex.Message;
+        }
+    }
+
+    private void Run_Click(object sender, RoutedEventArgs e)
+    {
+        var runnable = _file != null && CadProject.RunCommandFor(_file, null) != null;
+        RunFileItem.IsEnabled = runnable;
+        RunFileItem.Header = _file == null ? "Run the open file with the model"
+            : runnable ? $"Run {Path.GetFileName(_file)} with the model"
+            : $"{Path.GetFileName(_file)} cannot be run (open a .py, .ps1, .js or .exe file)";
+        RunButton.ContextMenu!.PlacementTarget = RunButton;
+        RunButton.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        RunButton.ContextMenu.IsOpen = true;
+    }
+
+    /// <summary>The compiled mesh of the workspace's model, when it has been built.</summary>
+    private string? BuiltMesh(Workspace workspace)
+    {
+        var model = CadProject.FindModel(workspace, _file);
+        if (model == null) return null;
+        var mesh = CadProject.BuiltMeshPath(model);
+        return File.Exists(mesh) ? mesh : null;
+    }
+
+    private void RunFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace || _file == null) return;
+        FlushSave();
+        var command = CadProject.RunCommandFor(_file, BuiltMesh(workspace));
+        if (command == null)
+        {
+            StatusText.Text = "This file cannot be run: open a .py, .ps1, .js or .exe file.";
+            return;
+        }
+        TerminalCommandRequested?.Invoke(command);
+    }
+
+    private void RunOpenGl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is not { } workspace) return;
+        FlushSave();
+        var script = Path.Combine(workspace.Path, CadProject.OpenGlViewer);
+        if (!File.Exists(script))
+        {
+            try
+            {
+                File.Copy(Path.Combine(CadProject.TemplateFolder, CadProject.OpenGlViewer), script);
+                RefreshTree();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                StatusText.Text = "The viewer script could not be copied: " + ex.Message;
+                return;
+            }
+        }
+        var mesh = BuiltMesh(workspace);
+        if (mesh == null)
+        {
+            StatusText.Text = "Build the model first: the viewer shows its compiled mesh.";
+            return;
+        }
+        TerminalCommandRequested?.Invoke(CadProject.RunCommandFor(script, mesh)!);
+    }
+
+    private void RunInstall_Click(object sender, RoutedEventArgs e) =>
+        TerminalCommandRequested?.Invoke("py -m pip install pyglet numpy");
 
     // ---- Website: the site in the preview, its width, and the browser ----
 
@@ -1481,6 +1747,10 @@ public partial class DocumentPane : UserControl
         if (_workspace == null) return;
         var build = Path.DirectorySeparatorChar + LatexCompiler.BuildFolderName;
         if (path.Contains(build + Path.DirectorySeparatorChar) || path.EndsWith(build)) return; // the compiler at work
+        var cadBuild = Path.DirectorySeparatorChar + CadProject.BuildFolderName;
+        if (path.Contains(cadBuild + Path.DirectorySeparatorChar) || path.EndsWith(cadBuild)) return; // OpenSCAD at work
+        if (_lastExport != null && string.Equals(path, _lastExport, StringComparison.OrdinalIgnoreCase) &&
+            DateTime.UtcNow - _lastExportTime < TimeSpan.FromSeconds(5)) return; // our own export of the model
         if (path.Contains(Path.DirectorySeparatorChar + "node_modules" + Path.DirectorySeparatorChar)) return; // npm at work
 
         if (nameChanged) RestartTreeTimer();
@@ -1517,7 +1787,8 @@ public partial class DocumentPane : UserControl
     {
         var extension = Path.GetExtension(path);
         return DocumentExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase) ||
-               ImageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+               ImageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase) ||
+               (IsCad && CadProject.IsMeshFile(path)); // a mesh the model imports
     }
 
     private void ShowOutsideBanner()

@@ -6,7 +6,7 @@ A Windows desktop program that puts, side by side, the places where you work and
 you work with:
 
 - **Workspaces** (left column): each one is a folder on your disk, opened as a set of PowerShell
-  terminals, an SSH terminal, a Markdown editor, a LaTeX editor, a slide deck or a website.
+  terminals, an SSH terminal, a Markdown editor, a LaTeX editor, a slide deck, a website or a 3D design.
 - **The work area** (middle column): the terminals, or the editor with its file browser and live
   preview.
 - **Transcriber and read-aloud** (right column): dictate into the microphone or play an audio
@@ -72,6 +72,7 @@ A workspace is a folder. Press **＋** to open one, choose a folder and a kind:
 | **LaTeX** | A LaTeX editor with a file browser and the compiled PDF, instead of terminals. |
 | **Slides (Paper)** | An HTML slide deck designed in [Paper](https://paper.design) with Paper shaders: the editor, the running deck, a button to open the design in Paper and one to import its slides with Claude. |
 | **Website** | The HTML, CSS and JavaScript of a website: the editor with a file browser and the site running under it or in its own window, reloaded after every change, at desktop, tablet or phone width. |
+| **3D design (OpenSCAD)** | Parametric CAD models written in [OpenSCAD](https://openscad.org), for 3D printing: the editor with a file browser and the model turning in 3D under it or in its own window, rebuilt after every change; exports STL and 3MF, and runs the OpenGL programs written for the model. |
 
 Clicking a workspace in the list only selects it. Nothing is loaded until you press **▶ Start**
 (or the ▶ next to its name). **⏹** stops it again, closing its terminals and releasing its
@@ -233,6 +234,46 @@ the terminal is the one writing the files.
   moves the running site to its own window, to keep it on another screen while editing.
 - **PowerShell** opens a terminal in the folder under the transcriber, for `npm`, a static-site
   generator or Claude Code. Changes inside `node_modules` are ignored by the preview.
+
+### 3D design (OpenSCAD)
+
+A 3D design workspace is the same writing desk for parts to print: cases, mounts, brackets,
+devices. The model is written as code in [OpenSCAD](https://openscad.org) (`.scad` files, in
+millimetres), and HB compiles it after every saved change and shows the result turning in 3D in
+the preview under the code, or in its own window.
+
+- **OpenSCAD** must be installed; HB looks for it on the PATH and in its usual folders. The
+  nightly build is the one to install, for its fast Manifold engine:
+  `winget install OpenSCAD.OpenSCAD.Nightly`. Without it the preview says so.
+- **New workspace.** A folder without a model gets `main.scad`, a parametric case with a lid,
+  screw posts and a connector cutout, and `view_opengl.py`, the OpenGL viewer described below.
+  A folder that already has models opens as it is; the one shown is the `.scad` file open in the
+  editor, or the model shown last while a script or a note is being edited (its name sits at the
+  left of the preview bar).
+- **The 3D view**: drag to turn the model, right-drag to pan, wheel to zoom. Buttons (and keys)
+  for the isometric, top, front and right views, fit (F), wireframe (W), the edges between faces
+  (E) and the millimetre grid (G). The size of the model and its number of triangles are shown at
+  the top left; a small set of axes at the bottom left turns with the view. The camera stays
+  where it was when the model is rebuilt after an edit.
+- **Render** builds the model now (it is also rebuilt by itself after each change). Errors of
+  OpenSCAD show under the editor with their line; warnings and `echo` output show there too,
+  with the model. The compiled mesh is in a `.cad-build` folder beside the model.
+- **Model ▾** exports the model as STL, 3MF, OBJ, OFF or CSG into the folder (STL or 3MF go to
+  the slicer; Onshape imports both), saves a picture of the view as PNG, opens the model in the
+  OpenSCAD application (customizer, console), opens the folder, or adds the starter files to a
+  folder that lacks them.
+- **STL and OBJ files** of the folder are shown in the 3D view when clicked in the file browser.
+  Changes to meshes the model imports rebuild it.
+- **Run ▾** runs a program of the folder with the compiled mesh as its argument, in the terminal
+  under the transcriber: the file open in the editor (`.py`, `.ps1`, `.js`, `.exe`), or
+  `view_opengl.py`. That script is a native OpenGL viewer (Python with pyglet and numpy, GLSL
+  shaders with lighting and triplanar textures) meant as the starting point for rendering the
+  model with the computer's OpenGL: lights, materials, textures (`--texture wood.png`),
+  colours (`--color 4C8BF5`), a snapshot to PNG (`--snapshot out.png`). Ask Claude in that
+  terminal to extend it. Its libraries are installed with the last item of the menu
+  (`py -m pip install pyglet numpy`).
+- **New file…** makes a model (a small parametric part), a Python script or a note.
+- **Hide code**, **Hide preview** and **Pop out preview ⧉** work as in the Website workspace.
 
 ### Claude in the workspace: the HB rule, the `hb` command and the browser window
 
@@ -412,12 +453,14 @@ with the tag's number.
 | `Program.cs`, `Automation/` | Entry point; the `hb` command of the terminals (named-pipe client and server) |
 | `Browser/` | HB's browser window (`hb open`) |
 | `Claude/` | Claude library (contexts and skills with versions) and the HB rule written into every workspace |
-| `Documents/` | Markdown/LaTeX/Slides/Website pane, preview, LaTeX compiler, slides and website projects, presentation window, find highlighter, Grammarly-aware editor |
+| `Documents/` | Markdown/LaTeX/Slides/Website/3D design pane, preview, LaTeX compiler, slides, website and CAD projects, presentation window, find highlighter, Grammarly-aware editor |
 | `Speech/` | Whisper transcriber, Ogg Opus reader, Windows text-to-speech, transcript file |
 | `Sftp/` | SFTP window: session (SSH.NET), local and remote file sources, the two panes |
 | `Assets/` | xterm.js, MathJax, pdf.js and the HTML pages they run in; logo and icon |
 | `Assets/slides-template/` | The files a new slide deck starts from: `deck.js`, `lens.js`, the bundled Paper shaders, fonts, sample `index.html` |
 | `Assets/website-template/` | The files a new website starts from: `index.html`, `styles.css`, `script.js` |
+| `Assets/cad-template/` | The files a new 3D design starts from: `main.scad` (a parametric case), `view_opengl.py` (a native OpenGL viewer) |
+| `Assets/cad-viewer.html`, `Assets/three/` | The 3D viewer of the preview and the three.js files it runs on |
 | `tools/build-shaders.ps1` | Rebuilds `paper-shaders.js` from the npm package (needs Node.js) |
 | `installer/HB.iss` | Inno Setup script of the installer |
 | `.github/workflows/release.yml` | Builds and publishes a release from a version tag |

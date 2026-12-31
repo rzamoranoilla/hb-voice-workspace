@@ -217,6 +217,14 @@ public partial class MainWindow : Window
                     StatusText.Text = "The starter files could not be copied: " + ex.Message;
                 }
             }
+            else if (workspace.IsCad && CadProject.NeedsScaffold(path))
+            {
+                try { CadProject.Scaffold(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    StatusText.Text = "The starter files could not be copied: " + ex.Message;
+                }
+            }
         }
         IncludeFromLibrary(workspace, dialog.ClaudeSelection.ToList());
         HbContext.Ensure(workspace);
